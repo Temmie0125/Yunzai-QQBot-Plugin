@@ -14,7 +14,6 @@ class QQBotAdapter {
         this.path = "data/QQBot/"
         this.version = `@windtrace/qq-group-bot v${pkg.dependencies["@windtrace/qq-group-bot"]}`
 
-        this.sep = ":"
         this.bind_user = {}
         this.appid = {}
         this.config = config

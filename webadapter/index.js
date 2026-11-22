@@ -46,6 +46,12 @@ const NUMBER_FIELDS = [
 const SELECT_FIELDS = [
   { key: "region", label: "腾讯云COS地域", desc: "腾讯云 cos 地域，用于分片内网上传，仅当分片使用内网上传选项开启后生效，可使分片内网上传加快文件发送速度，非腾讯云服务器不用关心此选项（需重启后生效）", default: "ap-guangzhou", inBot: true },
   { key: "forwardMethod", label: "合并转发发送方式", desc: "合并转发消息的发送方式：逐条拆发（默认）/ 合并为一条消息，条目间用分割线隔开 / 渲染为图片 / 发送链接（点开网页查看）/ 发送卡片（点击卡片打开网页）。渲染图片或链接失败会自动回退合并发送，再失败回退逐条拆发，保存后实时生效（url及card模式的链接来自于TRSS-Yunzai自带的http(s)服务器，可以于Yunzai/config/config/server.yaml自行设置）", default: "split", options: ["split", "merge", "image", "url", "card"] },
+  { key: "perfix", label: "id前缀形式", desc: "消息 id 的前缀形式：botqq=机器人QQ号（默认）/ appid=机器人appid / none=不加前缀（此时连接符不生效）。影响 user_id/group_id 的存储形态，切换会导致既有缓存与历史数据的 id 不匹配，仅建议在初始化或数据迁移时修改，从 TRSS 版迁移兼容旧数据时，可改为botqq", default: "botqq", options: ["botqq", "appid", "none"] },
+]
+
+// 自由文本字段（基础设置中显示为单行文本框，按 pattern 校验，非法输入忽略）
+const TEXT_FIELDS = [
+  { key: "sep", label: "前缀连接符", desc: "id 前缀与 openid 的连接符，默认 :。从 TRSS 版迁移兼容旧数据时，Windows下可改为，其他系统保持:，请勿将sep设置为字母或者数字,否则会导致id出各种问题", default: ":", pattern: /^[^\s]{1,3}$/ },
 ]
 
 // 多值映射字段（按 botQQ 索引），值在页面显示为列表
@@ -132,6 +138,9 @@ export function init(ctx) {
           texts[f.key] = f.inBot
             ? (config.bot?.[f.key] != null ? config.bot[f.key] : f.default)
             : (config[f.key] != null ? config[f.key] : f.default)
+        }
+        for (const f of TEXT_FIELDS) {
+          texts[f.key] = config[f.key] != null ? config[f.key] : f.default
         }
         const md = config.markdown || {}
         const maps = {}
@@ -231,6 +240,13 @@ export function init(ctx) {
             } else {
               config[f.key] = String(body.texts[f.key])
             }
+          }
+          // 自由文本字段：按 pattern 校验，非法输入忽略
+          for (const f of TEXT_FIELDS) {
+            if (body.texts[f.key] == null) continue
+            const v = String(body.texts[f.key])
+            if (f.pattern && !f.pattern.test(v)) continue
+            config[f.key] = v
           }
         }
 

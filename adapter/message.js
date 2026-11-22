@@ -1,5 +1,5 @@
 // 事件解析 / 通知方法：将原始事件转为 Yunzai e 对象
-import { config, blacklist } from "./context.js"
+import { config } from "./context.js"
 import { isGroupBlacklisted, isUserBlacklisted } from "../lib/blacklist.js"
 import { saveMessage } from "../lib/message.js"
 import { saveNotice } from "../lib/notice.js"
@@ -40,7 +40,7 @@ export const messageMethods = {
             case "at":
                 if (data.message_type === "group")
                     if (i.is_you) i.qq = id
-                    else i.qq = `${data.self_id}${this.sep}${i.user_id}`
+                    else i.qq = data.bot.addPerfix(i.user_id)
                 else
                     i.qq = `qg_${i.user_id}`
                 break
@@ -105,6 +105,7 @@ export const messageMethods = {
             bot: Bot[id],
             self_id: id,
             post_type: event.post_type,
+            notice_type: event.notice_type,
             message_id: event.message_id ? event.message_id : `event_${event.event_id}`,
             platform: `QQ-${event.notice_type === "group" ? "group" : "private"}`,
             time: event.timestamp
@@ -112,7 +113,7 @@ export const messageMethods = {
 
         let user = {}
         if (event.user_id) { // 部分互动事件没有userid
-            user = event.user_id ? await Bot[id].fl.get(`${id}${this.sep}${event.user_id}`) : {}
+            user = event.user_id ? await Bot[id].fl.get(data.bot.addPerfix(event.user_id)) : {}
             Object.assign(data, {
                 get openid() { return this.sender.openid },
                 get unionid() { return this.sender.unionid },
@@ -121,7 +122,7 @@ export const messageMethods = {
                 get avatar() { return this.sender.avatar },
                 set avatar(newAvatar) { this.sender.avatar = newAvatar },
                 sender: {
-                    user_id: `${id}${this.sep}${event.user_id}`,
+                    user_id: data.bot.addPerfix(event.user_id),
                     bot: event.author?.bot || user?.bot || false,
                     avatar: `https://q.qlogo.cn/qqapp/${Bot[id].info.appid}/${event.user_id}/0`,
                     unionid: event.union_openid || user?.unionid || "",
@@ -131,26 +132,47 @@ export const messageMethods = {
             })
         }
 
+        if (event.notice_type === "friend"){
+            data.notice_type = "private"
+            
+            try{
+                await this.setFriendMap(data)
+            }catch(e){
+                logger.warn('群信息记录失败')
+            }
+
+            data.reply = msg => this.sendFriendMsg({ ...data, user_id: event.operator_id }, msg, { event_id: data.event_id })
+        }
+
         if (event.notice_type === "group") {
-            data.group_id = `${id}${this.sep}${event.group_id}`
-            let gml = data.bot.gml.get(data.group_id)
-            if (gml && event.user_id) {
-                user = gml.get(`${id}${this.sep}${event.user_id}`)
-                data.sender.role = event.author?.member_role || user?.role || "member"
-            }
+            let group_data = await data.bot.pickGroup(event.group_id).getInfo()
 
-            let group_data = await data.bot.gl.get(data.group_id)
-            if (!group_data || !group_data?.group_name) {
-                try {
-                    group_data = await data.bot.sdk.getGroupInfo(event.group_id)
-                } catch (e) {
-                    group_data = null
-                    Bot.makeLog("warn", ["获取群信息失败", e], data.self_id)
+            Object.assign(data,{
+                group_id: data.bot.addPerfix(event.group_id),
+                get group_name(){
+                    return this.group_data.group_name || ''
+                },
+                get group_openid(){
+                    return event.group_id || this.group_data.group_openid
+                },
+                get group_unionid(){
+                    return event.group_unionid || this.group_data.group_unionid
+                },
+                group_data: {
+                    ...group_data,
+                    group_unionid: event.group_unionid || group_data.union_group_openid,
+                    group_openid: event.group_id,
+                    in_group: data.sub_type === "del" ? false : true
                 }
+            })
+            
+            try{
+                await this.setGroupMap(data)
+            }catch(e){
+                logger.warn('群信息记录失败')
             }
 
-            data.group_data = group_data || {}
-            data.group_name = group_data?.group_name || ""
+            data.reply = msg => this.sendGroupMsg({ ...data, group_id: event.group_id }, msg, { event_id: data.event_id })
         }
 
         switch(event.type){ // 暂时只下发消息按钮回调和菜单回调，其他的仅作初步处理及日志输出，不下发事件
@@ -160,22 +182,17 @@ export const messageMethods = {
                     sub_type: "callback",
                     message: [{ type: "text", text: event.data?.resolved?.button_data || "" }],
                     raw_message: event.data?.resolved?.button_data || "",
-                    message_type: event.notice_type
+                    message_type: data.notice_type
                 })
+                delete data.notice_type
                 event.reply(0)
+
                 switch (data.message_type) {
                     case "friend":
-                        data.message_type = "private"
                         Bot.makeLog("info", [`好友按钮点击事件：[U:${data.nickname}(${data.user_id})]`, data.raw_message], data.self_id)
-
-                        data.reply = msg => this.sendFriendMsg({ ...data, user_id: event.operator_id }, msg, { event_id: data.event_id })
-                        await this.setFriendMap(data)
                         break
                     case "group":
-                        //await redis.set(`wind-group-event_id:${data.self_id}${this.sep}${event.group_id}`,event.event_id,{ EX:300 })
                         Bot.makeLog("info", [`群按钮点击事件：[G:${data.group_name || ''}(${data.group_id}), U:${data.nickname}(${data.user_id})]`, data.raw_message], data.self_id)
-                        data.reply = msg => this.sendGroupMsg({ ...data, group_id: event.group_id }, msg, { event_id: data.event_id })
-                        await this.setGroupMap(data)
                         break
                     case "guild":
                         break
@@ -196,15 +213,12 @@ export const messageMethods = {
                     sub_type: "callback",
                     message: [{ type: "text", text: event.data?.resolved?.button_data || "" }],
                     raw_message: event.data?.resolved?.button_data || "",
-                    message_type: event.notice_type
+                    message_type: data.notice_type
                 })
+                delete data.notice_type
                 event.reply(0)
 
-                data.message_type = "private"
                 Bot.makeLog("info", [`好友快捷菜单点击事件：[U:${data.nickname}(${data.user_id})]`, data.raw_message], data.self_id)
-
-                data.reply = msg => this.sendFriendMsg({ ...data, user_id: event.operator_id }, msg, { event_id: data.event_id })
-                await this.setFriendMap(data)
 
                 // 按钮点击也计为一次使用
                 recordMessage(data)
@@ -222,22 +236,17 @@ export const messageMethods = {
                 
                 switch (data.notice_type) {
                     case "friend":
-                        data.notice_type = "private"
                         Bot.makeLog("info", `[U:${data.nickname || ""}(${data.user_id})]${event.checked === 1 ? "" : "取消"}${event.optText}了消息${event.message_id ? `(${event.message_id})` : ''}`, data.self_id)
-
-                        data.reply = msg => this.sendFriendMsg({ ...data, user_id: event.operator_id }, msg, { event_id: data.event_id })
-                        await this.setFriendMap(data)
                         break
                     case "group":
                         Bot.makeLog("info", `[G:${data.group_name || ''}(${data.group_id}), U:${data.nickname || ""}(${data.user_id})]${event.checked === 1 ? "" : "取消"}${event.optText}了消息${event.message_id ? `(${event.message_id})` : ''}`, data.self_id)
-                        data.reply = msg => this.sendGroupMsg({ ...data, group_id: event.group_id }, msg, { event_id: data.event_id })
-                        await this.setGroupMap(data)
                         break
                     case "guild":
                         break
                     default:
                         Bot.makeLog("warn", ["未知场景消息反馈事件", event], data.self_id)
                 }
+
                 break
             }
             case 14:{
@@ -248,20 +257,17 @@ export const messageMethods = {
                 
                 switch (data.notice_type) {
                     case "friend":
-                        data.notice_type = "private"
-                        data.reply = msg => this.sendFriendMsg({ ...data, user_id: event.operator_id }, msg, { event_id: data.event_id })
-                        await this.setFriendMap(data)
+                        Bot.makeLog("info", `[U:${data.nickname || ""}(${data.user_id})]清空智能体会话历史`, data.self_id)
                         break
                     case "group":
-                        data.reply = msg => this.sendGroupMsg({ ...data, group_id: event.group_id }, msg, { event_id: data.event_id })
-                        await this.setGroupMap(data)
+                        Bot.makeLog("info", `[G:${data.group_name || ''}(${data.group_id}), U:${data.nickname || ""}(${data.user_id})]清空智能体会话历史`, data.self_id)
                         break
                     case "guild":
                         break
                     default:
                         Bot.makeLog("warn", ["未知场景清空会话事件", event], data.self_id)
                 }
-                Bot.makeLog("info", `[U:${data.nickname || ""}(${data.user_id})]清空智能体会话历史`, data.self_id)
+
                 break
             }
             case 15:{
@@ -272,20 +278,17 @@ export const messageMethods = {
                 
                 switch (data.notice_type) {
                     case "friend":
-                        data.notice_type = "private"
-                        data.reply = msg => this.sendFriendMsg({ ...data, user_id: event.operator_id }, msg, { event_id: data.event_id })
-                        await this.setFriendMap(data)
+                        Bot.makeLog("info", `[U:${data.nickname || ""}(${data.user_id})]${event.action === 'ENTER_STORY' ? '进入' : '退出'}故事集`, data.self_id)
                         break
                     case "group":
-                        data.reply = msg => this.sendGroupMsg({ ...data, group_id: event.group_id }, msg, { event_id: data.event_id })
-                        await this.setGroupMap(data)
+                        Bot.makeLog("info", `[G:${data.group_name || ''}(${data.group_id}), U:${data.nickname || ""}(${data.user_id})]${event.action === 'ENTER_STORY' ? '进入' : '退出'}故事集`, data.self_id)
                         break
                     case "guild":
                         break
                     default:
                         Bot.makeLog("warn", ["未知用户进退故事集事件", event], data.self_id)
                 }
-                Bot.makeLog("info", `[U:${data.nickname || ""}(${data.user_id})]${event.action === 'ENTER_STORY' ? '进入' : '退出'}故事集`, data.self_id)
+                
                 break
             }
             case 16:{
@@ -296,20 +299,17 @@ export const messageMethods = {
                 
                 switch (data.notice_type) {
                     case "friend":
-                        data.notice_type = "private"
-                        data.reply = msg => this.sendFriendMsg({ ...data, user_id: event.operator_id }, msg, { event_id: data.event_id })
-                        await this.setFriendMap(data)
+                        Bot.makeLog("info", `[U:${data.nickname || ""}(${data.user_id})]用户切换智能体模型${event.action}`, data.self_id)
                         break
                     case "group":
-                        data.reply = msg => this.sendGroupMsg({ ...data, group_id: event.group_id }, msg, { event_id: data.event_id })
-                        await this.setGroupMap(data)
+                        Bot.makeLog("info", `[G:${data.group_name || ''}(${data.group_id}), U:${data.nickname || ""}(${data.user_id})]用户切换智能体模型${event.action}`, data.self_id)
                         break
                     case "guild":
                         break
                     default:
                         Bot.makeLog("warn", ["未知场景切换模型事件", event], data.self_id)
                 }
-                Bot.makeLog("info", `[U:${data.nickname || ""}(${data.user_id})]用户切换智能体模型${event.action}`, data.self_id)
+                
                 break
             }
             case 18:{
@@ -317,15 +317,13 @@ export const messageMethods = {
                     sub_type: "userauthorize",
                     notice_type: event.notice_type
                 })
-                
-                data.notice_type = "private"
-                data.reply = msg => this.sendFriendMsg({ ...data, user_id: event.operator_id }, msg, { event_id: data.event_id })
-                await this.setFriendMap(data)
 
                 Bot.makeLog("info", `[U:${data.nickname || ""}(${data.user_id})]${event.switch ? "开启" : "关闭"}私信主动推送`, data.self_id)
+
                 if (!Bot.disablePushUsers.get(data.self_id)) {
                     Bot.disablePushUsers.set(data.self_id, new Set())
                 }
+
                 if (event.switch) {
                     // 开启：从关闭列表中移除
                     Bot.disablePushUsers.get(data.self_id)?.delete(data.user_id)
@@ -342,9 +340,6 @@ export const messageMethods = {
                     sub_type: "groupauthorize",
                     notice_type: event.notice_type
                 })
-
-                data.reply = msg => this.sendGroupMsg({ ...data, group_id: event.group_id }, msg, { event_id: data.event_id })
-                await this.setGroupMap(data)
                 
                 Bot.makeLog("info", `[G:${data.group_name || ''}(${event.group_id}),U:${data?.nickname || ""}(${data.user_id})]${event.switch ? "开启" : "关闭"}群聊主动推送`, data.self_id)
                 break
@@ -354,9 +349,6 @@ export const messageMethods = {
                     sub_type: "groupauthorizestatus",
                     notice_type: event.notice_type
                 })
-
-                data.reply = msg => this.sendGroupMsg({ ...data, group_id: event.group_id }, msg, { event_id: data.event_id })
-                await this.setGroupMap(data)
 
                 if (event.data.type === 2002 || event.data.type === 2001){
                     Bot.makeLog("info", '收到机器人管理页回调（目前无用）', data.self_id)
@@ -401,10 +393,11 @@ export const messageMethods = {
     },
 
     async makeNotice(id, event) {
-        let user = await Bot[id].fl.get(`${id}${this.sep}${event.operator_id || event.user_id}`)
+        const uid = event.operator_id || event.user_id || ""
+        let user = {}
+        if (uid) user = (await Bot[id].fl.get(Bot[id].addPerfix(uid))) || {}
         let data = {
-            openid: event.user_id ? event.user_id : event.operator_id,
-            avatar: `https://q.qlogo.cn/qqapp/${Bot[id].info.appid}/${event.user_id ? event.user_id : event.operator_id}/0`,
+            avatar: `https://q.qlogo.cn/qqapp/${Bot[id].info.appid}/${uid}/0`,
             event_id: event.event_id,
             raw: event,
             raw_event: event.raw,
@@ -418,9 +411,9 @@ export const messageMethods = {
             get avatar() { return this.sender.avatar },
             set avatar(newAvatar) { this.sender.avatar = newAvatar },
             sender: {
-                user_id: `${id}${this.sep}${event.operator_id || event.user_id}`,
+                user_id: uid ? Bot[id].addPerfix(uid) : "",
                 bot: event.author?.bot || user?.bot || false,
-                avatar: `https://q.qlogo.cn/qqapp/${Bot[id].info.appid}/${event.operator_id || event.user_id}/0` || user.avatar || "",
+                avatar: `https://q.qlogo.cn/qqapp/${Bot[id].info.appid}/${uid}/0` || user.avatar || "",
                 unionid: event.union_openid || user?.unionid || "",
                 openid: event.operator_id || event.user_id || user?.openid || "",
                 nickname: event.user_name || user?.nickname || ""
@@ -443,25 +436,29 @@ export const messageMethods = {
             }, msg, { event_id: data.event_id })
             this.setFriendMap(data)
         }
-        if (data.notice_type === "group") {
-            data.group_id = data.self_id + this.sep + event.group_id
-            let group_data = await data.bot.gl.get(data.group_id)
-            if (!group_data || !group_data?.group_name) {
-                try {
-                    group_data = await data.bot.sdk.getGroupInfo(event.group_id)
-                } catch (e) {
-                    group_data = null
-                    Bot.makeLog("warn", ["获取群信息失败", e], data.self_id)
-                }
-            }
 
-            data.group_data = group_data || {}
-            data.group_name = group_data?.group_name || ""
+        if (data.notice_type === "group") {
+            let group_data = await data.bot.pickGroup(event.group_id).getInfo()
+
+            Object.assign(data,{
+                group_id: data.bot.addPerfix(event.group_id),
+                get group_name(){
+                    return this.group_data.group_name || ''
+                },
+                get group_openid(){
+                    return event.group_id || this.group_data.group_openid
+                },
+                get group_unionid(){
+                    return event.group_unionid || this.group_data.group_unionid
+                },
+                group_data: {
+                    ...group_data,
+                    group_unionid: event.group_unionid || group_data.union_group_openid,
+                    group_openid: event.group_id,
+                    in_group: data.sub_type === "del" ? false : true
+                }
+            })
             
-            if (data.sub_type === "del")
-                data.group_data.in_group = false
-            else
-                data.group_data.in_group = true
             try{
                 await this.setGroupMap(data)
             }catch(e){
@@ -473,7 +470,7 @@ export const messageMethods = {
             }, msg, { event_id: data.event_id })
         }
         if (data.notice_type === "guild") {
-            data.user_id = event.user_id ? "qg_" + event.user_id : "qg_" + event.operator_id
+            data.user_id = "qg_" + uid
             data.platform = "guild-notice"
         }
 

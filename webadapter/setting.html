@@ -389,6 +389,18 @@
         const SELECT_META = [
             { key: "forwardMethod", label: "合并转发发送方式", desc: "合并转发消息的发送方式。逐条拆发为原有行为；渲染为图片或链接失败会自动回退合并发送，再失败回退逐条拆发（url及card模式的链接来自于TRSS-Yunzai自带的http(s)服务器，可以于Yunzai/config/config/server.yaml自行设置）（保存后实时生效）", options: FORWARD_METHOD_OPTIONS },
         ]
+        const PERFIX_OPTIONS = [
+            { value: "botqq", label: "机器人QQ号（botqq）" },
+            { value: "appid", label: "机器人appid（appid）" },
+            { value: "none", label: "不加前缀（none）" },
+        ]
+        const PREFIX_SELECT_META = [
+            { key: "perfix", label: "id前缀形式", desc: "消息 id 的前缀形式：botqq=机器人QQ号 / appid=机器人appid / none=不加前缀（此时连接符不生效）。影响 user_id/group_id 的存储形态，切换会导致既有缓存与历史数据的 id 不匹配，仅建议在初始化或数据迁移时修改，从 TRSS 版迁移兼容旧数据时，可改为botqq", options: PERFIX_OPTIONS },
+        ]
+        // 基础设置文本字段
+        const TEXT_META = [
+            { key: "sep", label: "前缀连接符", desc: "id 前缀与 openid 的连接符，默认 :。从 TRSS 版迁移兼容旧数据时，Windows下可改为，其他系统保持:，请勿将sep设置为字母或者数字,否则会导致id出各种问题", placeholder: ":" },
+        ]
 
         function avatarUrl(qq) { return `http://q1.qlogo.cn/g?b=qq&nk=${qq}&s=640` }
 
@@ -417,6 +429,12 @@
             return `<div class="bool-row"><div class="bool-info"><div class="name">${esc(f.label)}</div><div class="desc">${esc(f.desc)}</div></div>
                 <input type="number" data-num="${f.key}" value="${esc(String(val))}" class="num-input"${minAttr}${maxAttr}${intAttr}></div>`
         }
+        function textRowHtml(f) {
+            const val = state.texts[f.key] != null ? state.texts[f.key] : ""
+            const ph = f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ""
+            return `<div class="bool-row"><div class="bool-info"><div class="name">${esc(f.label)}</div><div class="desc">${esc(f.desc)}</div></div>
+                <input type="text" data-text="${f.key}" value="${esc(String(val))}" class="num-input"${ph}></div>`
+        }
         function selectRowHtml(f) {
             const val = state.texts[f.key] != null ? state.texts[f.key] : (f.options[0] ? f.options[0].value : "")
             let curLabel = val, opts = ""
@@ -444,6 +462,8 @@
             for (const f of BOOLEAN_META) html += boolRowHtml(f)
             for (const f of NUMBER_META) html += numRowHtml(f)
             for (const f of SELECT_META) html += selectRowHtml(f)
+            for (const f of PREFIX_SELECT_META) html += selectRowHtml(f)
+            for (const f of TEXT_META) html += textRowHtml(f)
             html += `</div>`
 
             // 内网加速设置
@@ -743,6 +763,12 @@
                     v = clamp(v)
                     el.value = v
                     state.numbers[el.dataset.num] = v
+                })
+            })
+            // 文本字段
+            document.querySelectorAll("[data-text]").forEach(el => {
+                el.addEventListener("input", () => {
+                    state.texts[el.dataset.text] = el.value
                 })
             })
             // 自定义下拉选择字段

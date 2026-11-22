@@ -309,6 +309,8 @@ Bot.makeMarkdownMsg = async (data, msg) => {
 
 - 用户信息接口`e.friend.getInfo(force)`force类型为Boolean，如果为true则强制通过api刷新并记录进fl，否则从gml中获取，默认不填为false
 
+- 通过群消息的`message_id`向用户推送私聊消息,可在插件中使用`e.member.sendMsg(msg,message_id)`或`e.replyPrivate(msg)`发送私信，前提是该用户已添加机器人
+
 </details>
 
 <details><summary>支持QQBot api自由切换</summary>
@@ -387,6 +389,21 @@ Bot.makeMarkdownMsg = async (data, msg) => {
 <details><summary>合并转发发送方式控制</summary>
 
 - 合并转发消息可以选择三种发送方式`split=逐条拆发（默认）`、`merge=合并为一条消息，条目间用分割线隔开`、`image=渲染为一张图片发送`、`url=伪造合并转发页面并发送链接`、`card=伪造合并转发页面并发送跳转卡片`,可到Yunzai/config/QQBot.yaml中将`recordSendErrors`转为对应的值即可(可在webadapter中快捷设置),想要使用url和card模式需要确保自己服务器足够安全（url来自于TRSS-Yunzai自带的http(s)服务器，可以于Yunzai/config/config/server.yaml自行设置）
+
+</details>
+
+<details><summary>user_id\group_id前缀设置</summary>
+
+- 可自行在`Yunzai/config/QQBot.yaml`中设置`perfix`和`sep`，具体效果如下
+
+- perfix: 前缀，默认`botqq`,可选择设置`botqq`、`appid`、`none`
+  - none: 不设置前缀，且不添加sep分隔符
+  - botqq: 设置botqq前缀
+  - appid: 设置appid前缀
+
+- sep: 分隔符，默认`:`
+
+- 具体效果为`前缀+分隔符+ID`,若前缀为`none`则直接使用`ID`
 
 </details>
 

@@ -104,6 +104,29 @@ export const connectMethods = {
             gml: await this.getMemberMap(id),
             getGroupList: () => Bot[id].sdk.getGroupList().then((list) => list.filter(g => g.group_id)),
             getGroupArray: () => Bot[id].sdk.getGroupList(),
+
+            addPerfix: openid => {
+                if (!openid) throw new Error("openid为空")
+                const sep = config.sep || ":"
+                switch(config.perfix){
+                    case "botqq":
+                        return id + sep + openid
+                    case "appid":
+                        return Bot[id].info.appid + sep + openid
+                    case "none":
+                        return openid
+                    default:
+                        return id + sep + openid
+                }
+            },
+            removePerfix: mixId => {
+                if (!mixId) throw new Error("mixId为空")
+                const sep = config.sep || ":"
+                if (mixId.startsWith("qg_")) return mixId.slice(3)
+                if (mixId.startsWith(id + sep)) return mixId.replace(id + sep, "")
+                if (mixId.startsWith(Bot[id].info.appid + sep)) return mixId.replace(Bot[id].info.appid + sep, "")
+                return mixId
+            }
         }
 
         Bot[id].sdk.logger = {}

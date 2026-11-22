@@ -3,7 +3,7 @@ import QRCode from "qrcode"
 import imageSize from "image-size"
 import { encode as encodeSilk, isSilk } from "silk-wasm"
 import fs from "node:fs/promises"
-import path, { sep } from "node:path"
+import path from "node:path"
 import { config, sharp } from "./context.js"
 import { compressImage } from "../lib/media.js"
 
@@ -217,7 +217,7 @@ export const buildMethods = {
                 if (!Array.isArray(button.permission))
                     button.permission = [button.permission]
                 for (const id of button.permission)
-                    msg.action.permission.specify_user_ids.push(id.replace(`${data.self_id}${this.sep}`, ""))
+                    msg.action.permission.specify_user_ids.push(data.bot.removePerfix(id))
             }
         }
         return msg
@@ -326,7 +326,7 @@ export const buildMethods = {
                     if (i.qq === "all")
                         content += "<qqbot-at-everyone />"
                     else
-                        content += data.platform.startsWith("QQ") ? `<@${String(i.qq).split(this.sep)[1] || i.qq}>` : `<@${String(i.qq).split("_")[1] || i.qq}>`
+                        content += `<@${ data.bot.removePerfix(i.qq) || i.qq }>`
                     break
                 case "text":
                     content += await this.makeRawMarkdownText(data, i.text, button)
@@ -593,7 +593,7 @@ export const buildMethods = {
                     if (i.qq === "all")
                         content += "<qqbot-at-everyone />"
                     else
-                        content += data.platform.startsWith("QQ") ? `<@${String(i.qq).split(this.sep)[1] || i.qq}>` : `<@${String(i.qq).split("_")[1] || i.qq}>`
+                        content += `<@${ data.bot.removePerfix(i.qq) || i.qq }>`
                     break
                 case "text": {
                     const [text, temp] = this.makeMarkdownText(data, i.text, content, button)
@@ -760,7 +760,6 @@ export const buildMethods = {
                 case "at":
                     if (i.qq === "all")
                         messages.push({ type: "text", text: "<qqbot-at-everyone />" })
-                    //i.user_id = i.qq?.replace?.(`${data.self_id}${this.sep}`, "")
                     continue
                 case "text":
                     if (!i.text || !i.text.trim()) continue
