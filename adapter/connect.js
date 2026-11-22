@@ -108,6 +108,7 @@ export const connectMethods = {
             addPerfix: openid => {
                 if (!openid) throw new Error("openid为空")
                 const sep = config.sep || ":"
+                if (openid.includes(sep)) return openid
                 switch(config.perfix){
                     case "botqq":
                         return id + sep + openid

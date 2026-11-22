@@ -293,7 +293,7 @@ Bot.makeMarkdownMsg = async (data, msg) => {
 
 - 踢出群成员接口`e.group.kickGroupMember(user_ids)`、`e.bot.pickGroup(group_id).kickGroupMember(user_ids)`,这里的user_ids为用户openid数组，如果单用户也可以直接传openid，会自动转换成数组。
 
-- 获取群黑名单接口``e.group.getGroupMemberBlackList()`、`e.bot.pickGroup(group_id).getGroupMemberBlackList()`
+- 获取群黑名单接口`e.group.getGroupMemberBlackList()`、`e.bot.pickGroup(group_id).getGroupMemberBlackList()`
 
 - 添加群黑名单接口`e.group.addGroupMemberBlackList(user_ids)`、`e.bot.pickGroup(group_id).addGroupMemberBlackList(user_ids)`,这里的user_ids为用户openid数组，如果单用户也可以直接传openid，会自动转换成数组。
 
@@ -310,6 +310,8 @@ Bot.makeMarkdownMsg = async (data, msg) => {
 - 用户信息接口`e.friend.getInfo(force)`force类型为Boolean，如果为true则强制通过api刷新并记录进fl，否则从gml中获取，默认不填为false
 
 - 通过群消息的`message_id`向用户推送私聊消息,可在插件中使用`e.member.sendMsg(msg,message_id)`或`e.replyPrivate(msg)`发送私信，前提是该用户已添加机器人
+
+- 添加/移除id前缀，可通过`e.bot.addPerfix(id)`、`Bot[botqq].addPerfix(id)`添加前缀，通过`e.bot.removePerfix(id)`、`Bot[botqq].removePerfix(id)`移除前缀
 
 </details>
 
