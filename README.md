@@ -29,13 +29,24 @@ git clone https://gitcode.com/wind-trace/Yunzai-QQBot-Plugin.git ./plugins/QQBot
 ② 开发设置 → 得到 `机器人QQ号`、`AppID`、`Token`、`AppSecret`  
 4. 输入：`#QQBot设置` 并按照提示输入对应配置
 
+## 插件组合推荐（重要❗）
+
+- 图床插件（最推荐）: [ImageBed-Plugin](https://gitee.com/wind-trace-typ/ImageBed-Plugin),可以自动将图片上传到图床并返回链接，并且图床众多，可自行选择速度最快的。强烈建议都安装此插件，对于有公网IP的服务器来说直接用本地的文件服务器有安全风险，而且服务器带宽不够容易裂图，没有公网的家里云或其他服务器用此图床无需额外操作即可发送md图片，并且对于腾讯云服务器，可通过内网上传速度超快不受服务器带宽控制。
+
+- WebUI: [QQBot-Web-Adapter插件](https://gitee.com/wind-trace-typ/QQBot-Web-Adapter),此插件可以直接查看官机的聊天记录，并且可以直接在web端发送各种类型消息。此外可以通过web直接对适配器、图床等插件进行各种设置操作，非常方便。如果有自己插件也可以阅读页面编写文档快速构建出属于自己的页面。
+
+- 群管插件: [QQBot-GroupAdmin-Plugin](https://gitee.com/wind-trace-typ/QQBot-GroupAdmin-Plugin),此插件为QQBot专属的群管插件，支持禁言、解禁、入群请求审核、踢人、消息撤回、入群验证以及群友入群退群通知、入群申请通知、机器人入群通知、机器人退群转发等功能
+
+- 按钮替换与文本插入插件（不会改插件的开发者建议使用）: [replaceButton-plugin](https://gitee.com/wind-trace-typ/replaceButton-plugin),此插件主要用于替换按钮、插入文本等功能，并且支持自动将miao插件的按钮里用户的uid去掉，然后可以自行选择插件对应正则并匹配对应正则给对应消息替换按钮为自己设置的按钮，或者在消息开头、结尾插入文字，以及可以匹配消息中包含的文字并替换为自己设置的文本。建议配合[QQBot-Web-Adapter插件](https://gitee.com/wind-trace-typ/QQBot-Web-Adapter)使用，可视化设置
+
+
 ## 新增bot
 
 1. 输入：`#QQBot设置`
 
 2. 根据bot提示发送appid、secret、webhook模式、公私域模式、是否订阅群事件即可
 
-需要启用公网 HTTPS，开放平台添加 url/QQBot
+3. 注意：webhook模式需要启用公网 HTTPS(在Yunzai/config/config/server.yaml中将https设置好并且ssl证书配置好即可)，开放平台添加 url/QQBot
 
 ## 使用教程
 
@@ -56,8 +67,19 @@ git clone https://gitcode.com/wind-trace/Yunzai-QQBot-Plugin.git ./plugins/QQBot
 <details><summary>markdown处理默认处理方式改变</summary>
 
 - QQ群与私信默认使用原生markdown发送，如果发送失败会先尝试再发送一遍，如果再次失败会根据是否设置了模板然后用模板或者普通消息再次发送一遍，如果还是失败则会使用普通消息发送最后一次。
+
 - 频道与频道私信根据设置MD内容选择，如果设置的raw，频道会使用原生(有原生md权限才可以发送)，如果是模板id则使用模板，没有设置则会使用普通消息发送，如果失败了后续重试步骤如QQ群
+
 - 单独控制每个号的模板，以免申请模板不同导致无法一起使用
+
+- 可自行在example目录中加入js定义Bot.makeMarkdownMsg的markdown模板构造函数，返回构造好的消息体，本插件会如果检测到该函数存在就会优先使用,例:
+
+```
+Bot.makeMarkdownMsg = async (data, msg) => {
+    //自定义的处理逻辑
+    return messages //返回处理好的消息
+}
+```
 
 </details>
 
@@ -85,11 +107,11 @@ git clone https://gitcode.com/wind-trace/Yunzai-QQBot-Plugin.git ./plugins/QQBot
 
 </details>
 
-user_id仅用:分割，以免数据迁移有问题
-
 <details><summary>新增文件发送功能</summary>
 
 - 使用方法this.reply(segment.file(file,filename))，此功能需额外修改qq-group-bot依赖(❗现改为@windtrace/qq-group-bot,无需手动修改)，修改参考[🔗依赖改动.md](https://gitee.com/wind-trace-typ/Yunzai-QQBot-Plugin/blob/main/%E4%BE%9D%E8%B5%96%E6%94%B9%E5%8A%A8.md)
+
+- 原版处理文件时在没有msg_id时直接将`srv_send_msg`设置成`true`，而这样会占用`主动消息频次`，现在除开频道和私信沙箱无主动消息所以会导致如进群、新增好友、回调按钮等事件本可以使用`event_id`回复但这里发送文件、语音、视频、图片会提示参数错误，现已修复，只要有`msg_id`或`event_id`就会先上传再发送`file_info`
 
 </details>
 
@@ -187,25 +209,6 @@ export class feedback extends plugin {
 <details><summary>支持自定义图床</summary>
 
 - 可自行在example目录中加入js定义Bot.imageToUrl图片上传函数，返回上传得到的图片url，本插件会如果检测到该函数存在就会优先使用，可直接使用或参考我的[ImageBed-Plugin](https://gitee.com/wind-trace-typ/ImageBed-Plugin)
-
-</details>
-
-<details><summary>支持自定义markdown模板处理</summary>
-
-- 可自行在example目录中加入js定义Bot.makeMarkdownMsg的markdown模板构造函数，返回构造好的消息体，本插件会如果检测到该函数存在就会优先使用,例:
-
-```
-Bot.makeMarkdownMsg = async (data, msg) => {
-    //自定义的处理逻辑
-    return messages //返回处理好的消息
-}
-```
-
-</details>
-
-<details><summary>修复使用event_id发送文件</summary>
-
-- 原版处理文件时在没有msg_id时直接将`srv_send_msg`设置成`true`，而这样会占用`主动消息频次`，现在除开频道和私信沙箱无主动消息所以会导致如进群、新增好友、回调按钮等事件本可以使用`event_id`回复但这里发送文件、语音、视频、图片会提示参数错误，现已修复，只要有`msg_id`或`event_id`就会先上传再发送`file_info`
 
 </details>
 
@@ -396,7 +399,7 @@ Bot.makeMarkdownMsg = async (data, msg) => {
 
 <details><summary>user_id\group_id前缀设置</summary>
 
-- 可自行在`Yunzai/config/QQBot.yaml`中设置`perfix`和`sep`，具体效果如下
+- 可自行在`Yunzai/config/QQBot.yaml`中设置`perfix`和`sep`（可在webadapter中快捷设置），具体效果如下
 
 - perfix: 前缀，默认`botqq`,可选择设置`botqq`、`appid`、`none`
   - none: 不设置前缀，且不添加sep分隔符
