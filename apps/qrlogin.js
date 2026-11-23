@@ -63,26 +63,32 @@ export class QQBotQrLogin extends plugin {
         this._qrLoginRunning = true
 
         try {
-            await e.reply("正在生成二维码，请稍候...")
-
             const { taskId, key } = await _qrCreateBindTask()
             const qrUrl = QR_URL_TPL.replace("{task_id}", taskId)
 
-            await e.reply([
+            let rets = await e.reply([
                 "请使用手机 QQ 扫码或打开链接：\r",
                 segment.image(`https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(qrUrl)}`),
                 `\r链接：${qrUrl}\r>注意:使用此方法登录QQBot会自动刷新Secret，请自行留意。`,
-            ])
+            ], true)
 
             const bindData = await _qrPollBindResult(taskId)
             if (!bindData) {
-                return e.reply("二维码已过期，请重新发起 #QQBot扫码登录")
+                try{
+                    for(const id of rets?.message_id || []) {
+                        e.isGroup ? e.group?.recallMsg(id) : e.friend?.recallMsg(id)
+                    }
+                } catch (err){
+                    logger.warn(`撤回失败，${err.message}，二维码撤回失败`)
+                }
+                
+                return e.reply("二维码已过期，请重新发起 #QQBot扫码登录", true)
             }
 
             const secret = _qrDecryptSecret(bindData.bot_encrypt_secret, key)
             const uin = await _qrGetRobotUin(bindData.bot_appid)
             if (!uin) {
-                return e.reply("获取机器人 uin 失败，请检查 BKN 是否有效")
+                return e.reply("获取机器人 uin 失败，请检查 BKN 是否有效", true)
             }
 
             await this._saveAndConnectBot(uin, bindData.bot_appid, secret)
