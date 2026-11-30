@@ -1,6 +1,16 @@
 // pick 方法 / 构造消息对象 / 群管方法
 import { config, configSave, blacklist, avatarCacheKey } from "./context.js"
-import { getMessageIdByMsgIdx, getMessageByMsgIdx } from "../lib/message.js"
+import {
+    getMessageIdByMsgIdx,
+    getMessageByMsgIdx,
+    indexMessageRefs,
+    findMessageIdByQuote,
+    getLearnedRefId,
+    saveLearnedRefId,
+    saveFreshMedia,
+    mergeFreshMedia,
+    textVariants,
+} from "../lib/message.js"
 
 // Bot 在各群的角色缓存（官方bot_state接口），key: `${self_id}:${group_openid}`
 // 群管命令的 group.is_admin/is_owner 判断依赖它，TTL 内复用，避免每条命令打一次API
@@ -88,6 +98,15 @@ export const pickMethods = {
     // 成员消息存 wind-msg；Bot自身消息存 wind-bot-msg，且群聊以裸群openid为键，与成员存储的复合键不同
     async getStoredMsg(type, key, message_id) {
         if (!message_id) return null
+        // SQLite 后端：消息不在 redis ZSET，直接查表
+        if (Bot.storageBackend === "sqlite" && Bot.MessageDB) {
+            try {
+                const row = await Bot.MessageDB.findOne({ where: { message_id }, order: [["timestamp", "DESC"]] })
+                if (row) return await mergeFreshMedia(Bot.MessageDB.unpack(row))
+            } catch (err) {
+                Bot.makeLog("debug", ["查询本地消息失败", err], String(key))
+            }
+        }
         const keys = [key]
         if (String(key).includes(this.sep))
             keys.push(String(key).slice(String(key).indexOf(this.sep) + 1))
@@ -104,7 +123,8 @@ export const pickMethods = {
                             // 兼容历史数据：sendSentMessage 曾把段数组双重嵌套为 [[seg,...]]
                             if (Array.isArray(m.message) && m.message.length === 1 && Array.isArray(m.message[0]))
                                 m.message = m.message[0]
-                            return m
+                            // 合并引用时记录的新鲜附件URL（存储段的 rkey 可能已过期）
+                            return await mergeFreshMedia(m)
                         }
                     }
                 } catch (err) {
@@ -115,93 +135,139 @@ export const pickMethods = {
         return null
     },
 
-    // 按内容从新到旧匹配本地存储消息（引用换算兜底）：
-    // 成员消息的ref_msg_idx与其自身msg_idx可能是不同密文无法按键索引，
-    // 但引用元素(type 103)携带被引用消息的content，据此匹配最近一条相同内容的通知。
-    // 官方引用元素的content是原始content格式（如表情包的 <faceType=6,...> 标记），
-    // 与SDK渲染的raw_message（<face,...><image,...>）不同，需同时比对原始事件d.content。
-    // fileId/fileName：引用元素attachments携带的图片标识，优先精确匹配同一张图
-    // （rkey轮换导致URL不同，只能比对fileid/文件名）。
-    // bot自身消息在 wind-bot-msg（群聊用裸群openid键），引用bot消息时同样需要覆盖；
-    // 图片等无文本引用（content为空或占位符）无法按内容匹配，退化为取该会话最近一条带图消息
-    async findStoredMsgIdByContent(type, key, content, fileId = "", fileName = "") {
+    // 索引未覆盖时的历史兜底扫描（回填未完成 / 跨版本老数据）：
+    // 从新到旧比对引用元素的附件 fileid、文件名、内嵌稳定URL与归一化文本，命中即回写指纹索引。
+    // 注意：这里不再有"取会话最近一张图"的兜底——匹配不到宁可标记未解析，也不能返回无关图片。
+    async scanStoredMsgForQuote(type, key, content, attachments = []) {
         try {
             const keys = [key]
             if (String(key).includes(this.sep))
                 keys.push(String(key).slice(String(key).indexOf(this.sep) + 1))
-            const placeholders = new Set(["", "[图片]", "[image]", "[动画表情]", "[文件]"])
-            const byContent = content && !placeholders.has(content)
+            const fileIds = attachments
+                .map(a => String(a?.url || "").match(/[?&]fileid=([^&]+)/)?.[1])
+                .filter(Boolean)
+            const fileNames = attachments.map(a => a?.filename).filter(Boolean)
+            const stableUrls = [...String(content || "").matchAll(/!\[[^\]]*\]\(\s*(https?:\/\/[^)\s]+)\s*\)/g)].map(m => m[1])
+            const wantedTexts = new Set(textVariants(content))
+            const byContent = wantedTexts.size > 0
             for (const prefix of ["wind-msg", "wind-bot-msg"]) {
                 for (const k of keys) {
                     let items
                     try {
-                        items = await redis.zRange(`${prefix}:${type}:${k}`, -200, -1)
-                    } catch (err) {
+                        items = await redis.zRange(`${prefix}:${type}:${k}`, -500, -1)
+                    } catch {
                         continue
                     }
-                    let imageFallback = ""
                     for (let i = items.length - 1; i >= 0; i--) {
                         let m = items[i]
                         if (typeof m === "string") {
                             try { m = JSON.parse(m) } catch { continue }
                         }
                         if (!m?.message_id || m.recalled) continue
-                        if (byContent) {
-                            const rm = String(m.raw_message || "").trim()
-                            const dc = String(m.raw_event?.d?.content || "").trim()
-                            if (rm === content || (dc && dc === content)) return m.message_id
+                        const segs = m.message?.length === 1 && Array.isArray(m.message[0]) ? m.message[0] : (m.message || [])
+                        const media = segs.filter?.(s => s && typeof s === "object") || []
+                        let hit = fileIds.length > 0 && media.some(s =>
+                            [s.url, s.file].some(v => typeof v === "string" && fileIds.some(fid => v.includes(`fileid=${fid}`)))
+                        )
+                        if (!hit && fileNames.length)
+                            hit = media.some(s => fileNames.includes(s.name || s.fileName))
+                        if (!hit && stableUrls.length)
+                            hit = media.some(s => typeof s.url === "string" && stableUrls.includes(s.url))
+                        if (!hit && byContent) {
+                            hit = [m.raw_message, m.raw_event?.d?.content,
+                                ...media.filter(s => s.type === "markdown").map(s => s.data?.content || s.content)
+                            ].some(text => textVariants(text).some(v => wantedTexts.has(v)))
                         }
-                        if (!imageFallback && Array.isArray(m.message)) {
-                            const segs = m.message.length === 1 && Array.isArray(m.message[0]) ? m.message[0] : m.message
-                            const images = (segs.filter?.(s => s?.type === "image")) || []
-                            if (!images.length) continue
-                            if (fileId && images.some(s =>
-                                [s.url, s.file].some(v => typeof v === "string" && v.includes(`fileid=${fileId}`))
-                            )) return m.message_id
-                            if (fileName && images.some(s => s.name === fileName)) return m.message_id
-                            imageFallback = m.message_id
-                        }
+                        if (!hit) continue
+                        // 命中即回写指纹索引，后续引用直接 O(1)
+                        indexMessageRefs(m).catch(() => {})
+                        return m.message_id
                     }
-                    if (!byContent && imageFallback) return imageFallback
                 }
             }
         } catch (err) {
-            Bot.makeLog("debug", ["按内容匹配引用消息失败", err], String(key))
+            Bot.makeLog("debug", ["按引用内容扫描本地消息失败", err], String(key))
         }
         return ""
     },
 
+    // 用引用元素快照合成被引用消息（解析不到原始消息时的降级，保证引用取图/取文可用）
+    // 附件同时给 url 与 file，插件读哪个字段都能取到；含图片语法的文本保留为 markdown 段
+    synthesizeQuoteMessage(elements = []) {
+        const message = []
+        for (const el of elements) {
+            if (!el || typeof el !== "object") continue
+            for (const att of el.attachments || []) {
+                if (!att || typeof att !== "object") continue
+                const { content_type, content, ...rest } = att
+                const url = rest.voice_wav_url || rest.url || ""
+                message.push({
+                    type: String(content_type || rest.type || "file").split("/")[0],
+                    ...(content !== undefined && content !== "" && { summary: content }),
+                    ...rest,
+                    ...(url && { url, file: url }),
+                    ...(rest.filename && { name: rest.filename }),
+                })
+            }
+            const text = String(el.content || "")
+            if (text) {
+                const isMarkdown = /!\[[^\]]*\]\(\s*https?:\/\/|\[[^\]]*\]\(mqqapi:\/\//.test(text)
+                message.push(isMarkdown
+                    ? { type: "markdown", content: text, data: { content: text } }
+                    : { type: "text", text })
+            }
+            if (el.ark_data) message.push({ type: "ark", ...el.ark_data })
+        }
+        return { message_id: "", message }
+    },
+
     // 为收到的引用消息注入reply段与source，使 e.reply_id / e.getReply 生效（icqq语义）
+    // 解析顺序：学习映射 → 官方idx键 → 引用元素指纹(fileid/文件名/内嵌URL/文本) → 历史扫描
+    // 官方 ref_msg_idx 与被引用消息自身 msg_idx 常是不同密文，且不下发 message_id，
+    // 所以索引全不回时宁可标记未解析，也不能退回"猜最近一张图"。
     async resolveRefMessage(data) {
+        const elements = Array.isArray(data.msg_elements) ? data.msg_elements : []
+        const eventType = data.raw_event?.d?.message_type
+        // 引用元素：message_type=103 为官方标识；实际事件可能缺失该字段，
+        // 此时只在确实带 ref_msg_idx 时才把首个元素当作被引用快照（避免普通消息误判成引用）
+        const quoteEl = elements.find(e => e?.message_type === 103)
+            || (data.ref_msg_idx ? elements[0] : null)
+        if (!data.ref_msg_idx && !(quoteEl && eventType === 103)) return
+        const type = data.group_id ? "group" : "private"
+        const key = data.group_id || data.user_id
         try {
-            let refId = await this.getRefMessageId(data.ref_msg_idx)
-            if (refId) data.ref_resolved_by = "idx"
-            // 官方文档 message_type=103 时msg_elements[0]为被引用消息快照；
-            // 实际事件中元素可能缺失message_type字段（群聊引用示例），按内容/附件识别兜底
-            const elements = Array.isArray(data.msg_elements) ? data.msg_elements : []
-            const quoteEl = elements.find(e => e?.message_type === 103)
-                || elements.find(e => typeof e?.content === "string" || Array.isArray(e?.attachments))
-            if (!refId && (data.ref_msg_idx || quoteEl)) {
-                // 键索引未命中：用引用元素携带的被引用内容/图片做兜底匹配
-                if (quoteEl) {
-                    const key = data.group_id || data.user_id
-                    const msgType = data.group_id ? "group" : "private"
-                    // 引用元素attachments携带被引用图片：rkey轮换导致URL每次不同，取fileid/文件名做精确匹配
-                    const att = (quoteEl.attachments || []).find(a => String(a.content_type || "").startsWith("image/"))
-                    const fileId = att ? (String(att.url || "").match(/fileid=([^&]+)/)?.[1] || "") : ""
-                    const fileName = att?.filename || ""
-                    refId = await this.findStoredMsgIdByContent(msgType, key, String(quoteEl.content || "").trim(), fileId, fileName)
-                    if (refId) {
-                        data.ref_resolved_by = "content"
-                        Bot.makeLog("mark", [`引用消息键索引未命中，已按引用内容兜底匹配到本地消息 ${String(refId).slice(0, 50)}...`], data.self_id)
-                    }
+            let refId = await getLearnedRefId(data.ref_msg_idx)
+            if (refId) data.ref_resolved_by = "learned"
+            if (!refId) {
+                refId = await this.getRefMessageId(data.ref_msg_idx)
+                if (refId) data.ref_resolved_by = "idx"
+            }
+            if (!refId && quoteEl) {
+                const hit = await findMessageIdByQuote(data, quoteEl, data.time)
+                if (hit.id) {
+                    refId = hit.id
+                    data.ref_resolved_by = hit.by
                 }
             }
+            // 引用聊天记录/引用里的引用（TMP_ 聚合）本身不是单条消息，扫描也不可能命中，直接降级
+            const isChatRecord = /^TMP_/.test(String(data.ref_msg_idx || ""))
+                || /^=== 消息 \d+ ===/.test(String(quoteEl?.content || "").trim())
+            const attachments = Array.isArray(quoteEl?.attachments) ? quoteEl.attachments : []
+            if (!refId && quoteEl && !isChatRecord && (attachments.length || String(quoteEl.content || "").trim())) {
+                refId = await this.scanStoredMsgForQuote(type, key, String(quoteEl.content || ""), attachments)
+                if (refId) data.ref_resolved_by = "scan"
+            }
             if (!refId) {
-                if (data.ref_msg_idx) data.reply_unresolved = true
-                else if (quoteEl) Bot.makeLog("debug", ["引用元素缺少ref_msg_idx且未命中本地消息", quoteEl.content || ""], data.self_id)
+                // 平台未提供可定位信息：TMP_ 聊天记录、超出保存期、Bot 离线期间的消息等
+                data.reply_unresolved = true
+                const synth = this.synthesizeQuoteMessage(elements)
+                if (synth.message.length) data.source = synth
+                Bot.makeLog("debug", ["引用消息未解析出原始消息，使用引用元素快照降级", String(quoteEl?.content || "").slice(0, 50)], data.self_id)
                 return
             }
+            // 解析成功：回写学习映射（同一消息再次被引用直接命中）+ 记录引用附件的新鲜URL
+            await saveLearnedRefId(data.ref_msg_idx, refId)
+            await saveFreshMedia(refId, quoteEl?.attachments)
             if (Array.isArray(data.message))
                 data.message.unshift({ type: "reply", id: refId })
             data.source ||= { message_id: refId }
@@ -658,7 +724,7 @@ export const pickMethods = {
             openid: event.sender.user_id,
             is_friend: true
         }
-        for (const item of event.message_scene.ext) {
+        for (const item of event.message_scene?.ext || []) {
             const eqIndex = item.indexOf("=")
             if (eqIndex === -1) {
                 logger.info(`${item} 非kv标准跳过`)
@@ -691,35 +757,14 @@ export const pickMethods = {
         }, msg, { id: data.message_id, event_id: data.event_id })
 
         data.getReply = async () => {
-            const refIdx = data.ref_msg_idx || data.message?.find(i => i?.type === 'reply')?.id
-            if (!refIdx) return
-            const full = await getMessageByMsgIdx(refIdx)
-            if (full) return full
-            const message_id = await getMessageIdByMsgIdx(refIdx)
-            let message = [] 
-            for (const msg_element of data.msg_elements){
-                if(msg_element.attachments){
-                for (const attachment of msg_element.attachments){
-                    const { content_type, content, ...rest } = attachment
-                    message.push({
-                        type:content_type.split('/')[0],
-                        ...(content !== undefined && { summary: content }),
-                        ...rest
-                    })
-                }
-                }
-                if(msg_element.content) 
-                    message.push({
-                        type:'text',
-                        text: msg_element.content
-                    })
-                if(msg_element.ark_data) 
-                    message.push({
-                        type:'ark',
-                        ...msg_element.ark_data
-                    })
+            const refId = data.source?.message_id || data.message?.find(i => i?.type === 'reply')?.id
+            if (refId) {
+                const stored = await this.getStoredMsg("private", data.user_id, refId)
+                if (stored) return stored
             }
-            return { message_id, message }
+            const full = await getMessageByMsgIdx(data.ref_msg_idx)
+            if (full) return full
+            return this.synthesizeQuoteMessage(data.msg_elements)
         }
 
         data.getGenerateUrl = callback_data => data.bot.sdk.getGenerateUrl(callback_data)
@@ -772,7 +817,7 @@ export const pickMethods = {
         // 预热Bot群内角色缓存（TTL内仅一次API调用），供群管命令的 group.is_admin/is_owner 前置判断
         this.getBotRole(data.self_id, event.group_id)?.catch?.(() => {})
 
-        for (const item of event.message_scene.ext) {
+        for (const item of event.message_scene?.ext || []) {
             const eqIndex = item.indexOf("=")
             if (eqIndex === -1) {
                 logger.info(`${item} 非kv标准跳过`)
@@ -834,35 +879,14 @@ export const pickMethods = {
         }, msg, { id: data.message_id })
 
         data.getReply = async () => {
-            const refIdx = data.ref_msg_idx || data.message?.find(i => i?.type === 'reply')?.id
-            if (!refIdx) return
-            const full = await getMessageByMsgIdx(refIdx)
-            if (full) return full
-            const message_id = await getMessageIdByMsgIdx(refIdx)
-            let message = [] 
-            for (const msg_element of data.msg_elements){
-                if(msg_element.attachments){
-                for (const attachment of msg_element.attachments){
-                    const { content_type, content, ...rest } = attachment
-                    message.push({
-                        type:content_type.split('/')[0],
-                        ...(content !== undefined && { summary: content }),
-                        ...rest
-                    })
-                }
-                }
-                if(msg_element.content) 
-                    message.push({
-                        type:'text',
-                        text: msg_element.content
-                    })
-                if(msg_element.ark_data) 
-                    message.push({
-                        type:'ark',
-                        ...msg_element.ark_data
-                    })
+            const refId = data.source?.message_id || data.message?.find(i => i?.type === 'reply')?.id
+            if (refId) {
+                const stored = await this.getStoredMsg("group", data.group_id, refId)
+                if (stored) return stored
             }
-            return { message_id, message }
+            const full = await getMessageByMsgIdx(data.ref_msg_idx)
+            if (full) return full
+            return this.synthesizeQuoteMessage(data.msg_elements)
         }
 
         if (data.raw_event?.t === "GROUP_AT_MESSAGE_CREATE") data.message.unshift({ type: "at", qq: data.self_id })

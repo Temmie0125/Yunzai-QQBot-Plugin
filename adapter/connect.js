@@ -6,6 +6,7 @@ import { config, configSave, avatarCacheKey } from "./context.js"
 import { registerForwardRoute } from "./forward.js"
 import { Bot as QQBot } from "@windtrace/qq-group-bot"
 import { QR_URL_TPL, _qrCreateBindTask, _qrPollBindResult, _qrDecryptSecret, _qrGetRobotUin } from "./qr.js"
+import { backfillRefIndex } from "../lib/message.js"
 
 
 const ED25519_PKCS8_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex")
@@ -184,6 +185,8 @@ export const connectMethods = {
 
         // 历史版本把所有@过机器人的群成员写进了好友表，启动时清理一次（幂等）
         this.cleanFriendMap(id).catch(err => Bot.makeLog("warn", ["好友表清理失败", err], id))
+        // 老版本入库的消息没有引用指纹索引，启动后后台回填一次（幂等，成功后不再执行）
+        backfillRefIndex().catch(err => Bot.makeLog("warn", ["引用指纹索引回填失败", err], id))
         return true
     },
 
