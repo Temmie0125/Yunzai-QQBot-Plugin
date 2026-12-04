@@ -72,6 +72,8 @@ git clone https://gitcode.com/wind-trace/Yunzai-QQBot-Plugin.git ./plugins/QQBot
 
 - 单独控制每个号的模板，以免申请模板不同导致无法一起使用
 
+- 如果某条消息需要使用普通消息发送，可在reply前将`e.legacy`设置为`true`，然后再发送
+
 - 可自行在example目录中加入js定义Bot.makeMarkdownMsg的markdown模板构造函数，返回构造好的消息体，本插件会如果检测到该函数存在就会优先使用,例:
 
 ```
@@ -98,6 +100,7 @@ Bot.makeMarkdownMsg = async (data, msg) => {
 - e.mentions,用户艾特的对象信息，`[object,object]`,每个对象含有以下几种属性`bot:boolean`是否bot，`id:string`、`member_openid:string`用户openid、`scope:string {'single'|'all'}`一般艾特单个用户为single，艾特全体为all，`username:string`用户昵称
 - e.at,艾特的对象的openid，一般取最后一个非bot用户的openid，如果全是bot则取最后一个bot的openid
 - e.message中，根据payload中得到的mentions填入艾特对象，`type:string`这里为at，`user_id:string`艾特对象的openid，`username:string`艾特对象昵称，`bot:boolean {true|false}`是否bot，`qq:string`本适配器的用户id即e.self_id+':'+e.openid
+- e.extKv,内部是一个key-value对象，可用于存储message_scene.ext中的kv值
 
 </details>
 
@@ -226,7 +229,7 @@ export class feedback extends plugin {
 
 - 输入状态修改接口，可通过以下方式修改输入状态`e.sendInputNotify(seconds)`,seconds为显示状态改变的时间，可以不填使用`e.sendInputNotify()`，这样默认改变30s，默认有消息传入时会有30s正在输入的显示，一旦用户再次发送或者机器人发送了消息，这个状态会自动打断，如果想主动使用正在输入的状态
 
-- 获取机器人分享链接（带回调数据）,`e.getGenerateUrl(callback_data)`,callback_data类型为string(32)，会在机器人新增好友时传入，参考使用[🔗分享链接.js](https://gitee.com/wind-trace-typ/wind-js/blob/master/%E5%88%86%E4%BA%AB%E9%93%BE%E6%8E%A5.js)
+- 获取机器人分享链接（带回调数据）,`e.bot.getGenerateUrl(callback_data)`,callback_data类型为string(32)，会在机器人新增好友时传入，参考使用[🔗分享链接.js](https://gitee.com/wind-trace-typ/wind-js/blob/master/%E5%88%86%E4%BA%AB%E9%93%BE%E6%8E%A5.js)
 
 - 群信息接口，可通过以下方式获取群信息`e.group.getGroupInfo()`、`e.bot.pickGroup(group_id).getGroupInfo()`
 
@@ -324,9 +327,11 @@ export class feedback extends plugin {
 
 </details>
 
-<details><summary>私信召回消息</summary>
+<details><summary>私信召回消息、头像隐藏</summary>
 
 - 在插件中可以使用将`e.is_wakeup`设置为`true`来发送私信召回消息
+
+- 私信中如果已经将`设置->机器人管理->私聊显示机器人头像`选项`开启`（如果关闭则后续控制无用），则可以在发送消息前将`e.hideAvatar`置为`true`再发送，此时发送的消息会隐藏机器人头像。（仅markdown消息可生效）
 
 </details>
 

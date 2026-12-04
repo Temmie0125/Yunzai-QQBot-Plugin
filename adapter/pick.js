@@ -1,6 +1,6 @@
 // pick 方法 / 构造消息对象 / 群管方法
 import { config, configSave, blacklist } from "./context.js"
-import { getMessageIdByMsgIdx, getMessageByMsgIdx } from "../lib/message.js"
+import { getMessageIdByMsgIdx, getMessageByMsgIdx, getMessageByMsgId } from "../lib/message.js"
 
 export const pickMethods = {
     rfc3339CN(seconds = 0) {
@@ -33,6 +33,19 @@ export const pickMethods = {
         return {
             ...i,
             sendMsg: msg => this.sendFriendMsg(i, msg),
+            getMsg: async (message_id) => {
+                if (!message_id) return
+                if (message_id.startsWith("ROBOT1.0_")){
+                    const full = await getMessageByMsgId(message_id)
+                    if (full) return full
+                }else {
+                    const refIdx = message_id
+                    const full = await getMessageByMsgIdx(refIdx)
+                    if (full) return full
+                }
+                logger.warn('getMsg接口查询失败，未查询到记录信息')
+                return { message_id: '', message: {} }
+            },
             recallMsg: message_id => this.recallFriendMsg(i, message_id),
             getInfo: async (force = false) =>{ // 兼容
                 let data = i.bot.fl.get(Bot[id].addPerfix(i.user_id))
@@ -189,6 +202,19 @@ export const pickMethods = {
             ...i,
             sendMsg: msg => this.sendGroupMsg(i, msg),
             recallMsg: message_id => this.recallGroupMsg(i, message_id),
+            getMsg: async (message_id) => {
+                if (!message_id) return
+                if (message_id.startsWith("ROBOT1.0_")){
+                    const full = await getMessageByMsgId(message_id)
+                    if (full) return full
+                }else {
+                    const refIdx = message_id
+                    const full = await getMessageByMsgIdx(refIdx)
+                    if (full) return full
+                }
+                logger.warn('getMsg接口查询失败，未查询到记录信息')
+                return { message_id: '', message: {} }
+            },
             getInfo: async (force = false) => {
                 let data = i.bot.gl.get(Bot[id].addPerfix(i.group_id))
                 if (!force && data && data.group_name) return data
@@ -448,6 +474,7 @@ export const pickMethods = {
                 data[key] = value;
             }
         }
+        data.extKv = event.extKv
 
         data.msg_elements = event.msg_elements || []
 
@@ -455,7 +482,7 @@ export const pickMethods = {
 
         data.reply = msg => this.sendFriendMsg({
             ...data, user_id: event.sender.user_id,
-        }, msg, { id: data.message_id, event_id: data.event_id })
+        }, msg, { id: data.message_id, event_id: data.event_id, hideAvatar: data.hideAvatar })
 
         data.getReply = async () => {
             const refIdx = data.ref_msg_idx || data.message?.find(i => i?.type === 'reply')?.id
@@ -538,6 +565,7 @@ export const pickMethods = {
                 data[key] = value;
             }
         }
+        data.extKv = event.extKv
 
         data.msg_elements = event.msg_elements || []
 
@@ -578,7 +606,7 @@ export const pickMethods = {
 
         data.replyPrivate = msg => this.sendFriendMsg({
             ...data, user_id: event.sender.user_id,
-        }, msg, { id: data.message_id })
+        }, msg, { id: data.message_id, hideAvatar: data.hideAvatar })
 
         data.getReply = async () => {
             const refIdx = data.ref_msg_idx || data.message?.find(i => i?.type === 'reply')?.id

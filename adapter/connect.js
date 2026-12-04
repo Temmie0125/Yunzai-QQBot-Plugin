@@ -127,7 +127,9 @@ export const connectMethods = {
                 if (mixId.startsWith(id + sep)) return mixId.replace(id + sep, "")
                 if (mixId.startsWith(Bot[id].info.appid + sep)) return mixId.replace(Bot[id].info.appid + sep, "")
                 return mixId
-            }
+            },
+            
+            getGenerateUrl: callback_data => data.bot.sdk.getGenerateUrl(callback_data)
         }
 
         Bot[id].sdk.logger = {}
