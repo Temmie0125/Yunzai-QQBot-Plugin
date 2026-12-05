@@ -3,6 +3,7 @@ import { config, configSave, blacklist, avatarCacheKey } from "./context.js"
 import {
     getMessageIdByMsgIdx,
     getMessageByMsgIdx,
+    getMessageByMsgId,
     indexMessageRefs,
     findMessageIdByQuote,
     getLearnedRefId,
@@ -62,7 +63,7 @@ export const pickMethods = {
     // 渲染插件的浏览器HTTP缓存会让换头像后持续显示旧图（schedule生日列表曾复现）
     getAvatarUrl(self_id, user_id, size = 100) {
         user_id = String(user_id ?? "")
-        const id = self_id ? user_id.replace(`${self_id}${this.sep}`, "") : user_id
+        const id = self_id ? user_id.replace(`${self_id}${config.sep}`, "") : user_id
         const t = `t=${avatarCacheKey()}`
         if (/^[0-9A-F]{32}$/i.test(id)) {
             const appid = Bot[self_id]?.info?.appid
@@ -108,8 +109,8 @@ export const pickMethods = {
             }
         }
         const keys = [key]
-        if (String(key).includes(this.sep))
-            keys.push(String(key).slice(String(key).indexOf(this.sep) + 1))
+        if (String(key).includes(config.sep))
+            keys.push(String(key).slice(String(key).indexOf(config.sep) + 1))
         for (const prefix of ["wind-msg", "wind-bot-msg"]) {
             for (const k of keys) {
                 try {
@@ -141,8 +142,8 @@ export const pickMethods = {
     async scanStoredMsgForQuote(type, key, content, attachments = []) {
         try {
             const keys = [key]
-            if (String(key).includes(this.sep))
-                keys.push(String(key).slice(String(key).indexOf(this.sep) + 1))
+            if (String(key).includes(config.sep))
+                keys.push(String(key).slice(String(key).indexOf(config.sep) + 1))
             const fileIds = attachments
                 .map(a => String(a?.url || "").match(/[?&]fileid=([^&]+)/)?.[1])
                 .filter(Boolean)
@@ -298,7 +299,7 @@ export const pickMethods = {
             ...Bot[id].fl.get(user_id),
             self_id: id,
             bot: Bot[id],
-            user_id: user_id.replace(`${id}${this.sep}`, ""),
+            user_id: Bot[id].removePerfix(user_id),
             platform: "QQ-private"
         }
         return {
@@ -306,9 +307,9 @@ export const pickMethods = {
             sendMsg: msg => this.sendFriendMsg(i, msg),
             recallMsg: message_id => this.recallFriendMsg(i, message_id),
             // 从本地消息存储查回消息（引用撤回等依赖）
-            getMsg: async message_id => this.getStoredMsg("private", `${id}${this.sep}${i.user_id}`, message_id),
+            getMsg: async message_id => this.getStoredMsg("private", Bot[id].addPerfix(i.user_id), message_id),
             getInfo: async (force = false) =>{ // 兼容
-                let data = i.bot.fl.get(id + this.sep + i.user_id)
+                let data = i.bot.fl.get(Bot[id].addPerfix(i.user_id))
                 if (!force && data && data.nickname)
                     return data
                 let friendInfo = await i.bot.sdk.getFriendInfo(i.user_id)
@@ -321,7 +322,7 @@ export const pickMethods = {
                     avatar: this.getAvatarUrlFresh(id, i.user_id, 0),
                     allow_proactive_msg: friendInfo.allow_proactive_msg
                 }
-                i.bot.fl.set(id + this.sep + i.user_id, data)
+                i.bot.fl.set(Bot[id].addPerfix(i.user_id), data)
                 return data
             },
             getAvatarUrl: size => this.getAvatarUrlFresh(id, i.user_id, size ?? 0),
@@ -340,18 +341,19 @@ export const pickMethods = {
             ...Bot[id].gml.get(group_id)?.get(user_id),
             self_id: id,
             bot: Bot[id],
-            user_id: user_id.replace(`${id}${this.sep}`, ""),
-            group_id: group_id.replace(`${id}${this.sep}`, ""),
+            user_id: Bot[id].removePerfix(user_id),
+            group_id: Bot[id].removePerfix(group_id),
             platform: "QQ-group-member"
         }
         return {
             ...this.pickFriend(id, user_id),
             ...i,
+            sendMsg: (msg, message_id = undefined) => this.sendFriendMsg(i, msg, { id: message_id }),
             getInfo: async (force = false) =>{ // 兼容
-                let data = i.bot.gml.get(group_id)?.get(id + this.sep + i.user_id)
+                let data = i.bot.gml.get(Bot[id].addPerfix(i.group_id))?.get(Bot[id].addPerfix(i.user_id))
                 if (!force && data && data.nickname) return data
                 data = {
-                    ...(i.bot.fl.get(i.group_id)?.get(i.user_id)),
+                    ...(i.bot.fl.get(Bot[id].addPerfix(i.group_id))?.get(Bot[id].addPerfix(i.user_id))),
                     ...data
                 }
                 if (!force && data && data.nickname) return data
@@ -367,7 +369,7 @@ export const pickMethods = {
                     bot: memberInfo.bot,
                     role: memberInfo.member_role
                 }
-                i.bot.gml.get(group_id)?.set(id + this.sep + i.user_id, data)
+                i.bot.gml.get(Bot[id].addPerfix(i.group_id))?.set(Bot[id].addPerfix(i.user_id), data)
                 return data
             },
             getGroupMemberInfo: () => i.bot.sdk.getGroupMemberInfo(i.group_id, i.user_id),
@@ -443,10 +445,10 @@ export const pickMethods = {
                 return i.bot.sdk.approvalGroupRequest(i.group_id, i.user_id, "decline", join_request_id, reject_reason, add_to_member_blacklist)
             },
             get is_owner() {
-                return (i.role ?? i.bot.gml.get(id + this.sep + i.group_id)?.get(id + this.sep + i.user_id)?.role) === "owner"
+                return (i.role ?? i.bot.gml.get(Bot[id].addPerfix(i.group_id))?.get(Bot[id].addPerfix(i.user_id))?.role) === "owner"
             },
             get is_admin() {
-                return (i.role ?? i.bot.gml.get(id + this.sep + i.group_id)?.get(id + this.sep + i.user_id)?.role) === "admin" || this.is_owner
+                return (i.role ?? i.bot.gml.get(Bot[id].addPerfix(i.group_id))?.get(Bot[id].addPerfix(i.user_id))?.role) === "admin" || this.is_owner
             }
         }
     },
@@ -460,7 +462,7 @@ export const pickMethods = {
             ...Bot[id].gl.get(group_id),
             self_id: id,
             bot: Bot[id],
-            group_id: group_id.replace(`${id}${this.sep}`, ""),
+            group_id: Bot[id].removePerfix(group_id),
             platform: "QQ-group"
         }
         return {
@@ -472,7 +474,7 @@ export const pickMethods = {
             sendMsg: msg => this.sendGroupMsg(i, msg),
             recallMsg: message_id => this.recallGroupMsg(i, message_id),
             getInfo: async (force = false) => {
-                let data = i.bot.gl.get(id + this.sep + i.group_id)
+                let data = i.bot.gl.get(Bot[id].addPerfix(i.group_id))
                 if (!force && data && data.group_name) return data
                 let groupInfo = await i.bot.sdk.getGroupInfo(i.group_id)
                 data = {
@@ -480,12 +482,12 @@ export const pickMethods = {
                     ...groupInfo,
                     group_unionid: groupInfo.union_group_openid
                 }
-                i.bot.gl.set(id + this.sep + i.group_id, data)
+                i.bot.gl.set(Bot[id].addPerfix(i.group_id), data)
                 return data
             },
             getAvatarUrl: () => `https://q.qlogo.cn/g?b=qq&nk=1&s=100`, // 暂时占位
             pickMember: user_id => this.pickMember(id, group_id, user_id),
-            getMemberMap: () => i.bot.gml.get(id + this.sep + i.group_id),
+            getMemberMap: () => i.bot.gml.get(Bot[id].addPerfix(i.group_id)),
             // 从本地消息存储查回消息（引用撤回等依赖）
             getMsg: async message_id => this.getStoredMsg("group", group_id, message_id),
             getGroupMemberList: (cursor = undefined) => i.bot.sdk.getGroupMemberList(i.group_id, cursor),
@@ -494,7 +496,7 @@ export const pickMethods = {
             getGroupInfo: () => i.bot.sdk.getGroupInfo(i.group_id),
             //getInfo: () => i.bot.sdk.getGroupInfo(i.group_id), // 同步野鸡方法
             getBotStatus: async (force = false) => {
-                let bot = i.bot.gml.get(id + this.sep + i.group_id)?.get(i.self_id)
+                let bot = i.bot.gml.get(Bot[id].addPerfix(i.group_id))?.get(i.self_id)
                 if (force || !bot) {
                     let botStatus = await i.bot.sdk.getGroupBotInfo(i.group_id)
                     botStatus = {
@@ -507,8 +509,8 @@ export const pickMethods = {
                         openid: botStatus.member_openid,
                         role: botStatus.member_role,
                     }
-                    i.bot.gml.get(id + this.sep + i.group_id)?.set(i.self_id, botStatus)
-                    i.bot.gml.get(id + this.sep + i.group_id)?.set(`${i.self_id}${this.sep}${botStatus.openid}`, botStatus)
+                    i.bot.gml.get(Bot[id].addPerfix(i.group_id))?.set(i.self_id, botStatus)
+                    i.bot.gml.get(Bot[id].addPerfix(i.group_id))?.set(Bot[id].addPerfix(botStatus.openid), botStatus)
                     if (!config.bot_openid[i.self_id]){
                         config.bot_openid[i.self_id] = botStatus.openid
                         await configSave()
@@ -523,11 +525,11 @@ export const pickMethods = {
             },
             kickMember: (user_ids, add_to_member_blacklist = false) => { // 兼容
                 if (typeof user_ids === 'string') user_ids = [user_ids]
-                return i.bot.sdk.kickGroupMembers(i.group_id, user_ids.map(item => item.replace(`${id}${this.sep}`, "")), add_to_member_blacklist)
+                return i.bot.sdk.kickGroupMembers(i.group_id, user_ids.map(item => item = Bot[id].removePerfix(item)), add_to_member_blacklist)
             },
             kickGroupMembers: (user_ids, add_to_member_blacklist = false) => {
                 if (typeof user_ids === 'string') user_ids = [user_ids]
-                return i.bot.sdk.kickGroupMembers(i.group_id, user_ids.map(item => item.replace(`${id}${this.sep}`, "")), add_to_member_blacklist)
+                return i.bot.sdk.kickGroupMembers(i.group_id, user_ids.map(item => item = Bot[id].removePerfix(item)), add_to_member_blacklist)
             },
             // icqq 兼容：group.kickMember(qq, 拉黑)
             kickMember: (user_id, add_to_member_blacklist = false) => {
@@ -537,7 +539,7 @@ export const pickMethods = {
                     `${i.self_id} => ${i.group_id}, ${user_id}${add_to_member_blacklist ? "（同时拉黑）" : ""}`,
                     true,
                 )
-                return i.bot.sdk.kickGroupMembers(i.group_id, [user_id.replace(`${id}${this.sep}`, "")], add_to_member_blacklist)
+                return i.bot.sdk.kickGroupMembers(i.group_id, [user_id.replace(`${id}${config.sep}`, "")], add_to_member_blacklist)
             },
             muteGroupMember: (user_id, seconds) => {
                 Bot.makeLog(
@@ -548,12 +550,12 @@ export const pickMethods = {
                 )
                 // 0秒=解禁，走del操作（icqq语义：muteMember(qq, 0)为解除禁言）
                 if (seconds !== undefined && seconds <= 0)
-                    return i.bot.sdk.muteGroupMember(i.group_id, "del", [user_id.replace(`${id}${this.sep}`, "")]);
+                    return i.bot.sdk.muteGroupMember(i.group_id, "del", [user_id.replace(`${id}${config.sep}`, "")]);
                 if (seconds === undefined) {
                     seconds = 120;
                 }
                 let end_time = this.rfc3339CN(seconds)
-                return i.bot.sdk.muteGroupMember(i.group_id, "update", [user_id.replace(`${id}${this.sep}`, "")], end_time);
+                return i.bot.sdk.muteGroupMember(i.group_id, "update", [Bot[id].removePerfix(user_id)], end_time);
             },
             unmuteGroupMember: (user_id) => {
                 Bot.makeLog(
@@ -562,7 +564,7 @@ export const pickMethods = {
                     `${i.self_id} => ${i.group_id}, ${user_id}`,
                     true,
                 )
-                return i.bot.sdk.muteGroupMember(i.group_id, "del", [user_id.replace(`${id}${this.sep}`, "")]);
+                return i.bot.sdk.muteGroupMember(i.group_id, "del", [Bot[id].removePerfix(user_id)]);
             },
             muteMember: (user_id, seconds) => {
                 Bot.makeLog(
@@ -573,12 +575,12 @@ export const pickMethods = {
                 )
                 // 0秒=解禁，走del操作（icqq语义：muteMember(qq, 0)为解除禁言）
                 if (seconds !== undefined && seconds <= 0)
-                    return i.bot.sdk.muteGroupMember(i.group_id, "del", [user_id.replace(`${id}${this.sep}`, "")]);
+                    return i.bot.sdk.muteGroupMember(i.group_id, "del", [user_id.replace(`${id}${config.sep}`, "")]);
                 if (seconds === undefined) {
                     seconds = 120;
                 }
                 let end_time = this.rfc3339CN(seconds)
-                return i.bot.sdk.muteGroupMember(i.group_id, "update", [user_id.replace(`${id}${this.sep}`, "")], end_time);
+                return i.bot.sdk.muteGroupMember(i.group_id, "update", [Bot[id].removePerfix(user_id)], end_time);
             }, // 同步野鸡方法
             unmuteMember: (user_id) => {
                 Bot.makeLog(
@@ -587,7 +589,7 @@ export const pickMethods = {
                     `${i.self_id} => ${i.group_id}, ${user_id}`,
                     true,
                 )
-                return i.bot.sdk.muteGroupMember(i.group_id, "del", [user_id.replace(`${id}${this.sep}`, "")]);
+                return i.bot.sdk.muteGroupMember(i.group_id, "del", [Bot[id].removePerfix(user_id)]);
             }, // 同步野鸡方法
             muteGroupMembers: (userlist, seconds) => {
                 Bot.makeLog(
@@ -598,12 +600,12 @@ export const pickMethods = {
                 )
                 // 0秒=解禁，走del操作
                 if (seconds !== undefined && seconds <= 0)
-                    return i.bot.sdk.muteGroupMember(i.group_id, "del", userlist.map(item => item.replace(`${id}${this.sep}`, "")));
+                    return i.bot.sdk.muteGroupMember(i.group_id, "del", userlist.map(item => item = Bot[id].removePerfix(item)));
                 if (seconds === undefined) {
                     seconds = 120;
                 }
                 let end_time = this.rfc3339CN(seconds)
-                return i.bot.sdk.muteGroupMember(i.group_id, "update", userlist.map(item => item.replace(`${id}${this.sep}`, "")), end_time);
+                return i.bot.sdk.muteGroupMember(i.group_id, "update", userlist.map(item => item = Bot[id].removePerfix(item)), end_time);
             },
             unmuteGroupMembers: (userlist) => {
                 Bot.makeLog(
@@ -612,7 +614,7 @@ export const pickMethods = {
                     `${i.self_id} => ${i.group_id}, ${userlist.join("、")}`,
                     true,
                 )
-                return i.bot.sdk.muteGroupMember(i.group_id, "del", userlist.map(item => item.replace(`${id}${this.sep}`, "")));
+                return i.bot.sdk.muteGroupMember(i.group_id, "del", userlist.map(item => item = Bot[id].removePerfix(item)));
             },
             getGroupmuteState: () => {
                 return i.bot.sdk.getGroupmuteState(i.group_id);
@@ -624,7 +626,7 @@ export const pickMethods = {
                     `${i.self_id} => ${i.group_id}, ${user_id}`,
                     true,
                 )
-                return i.bot.sdk.approvalGroupRequest(i.group_id, user_id.replace(`${id}${this.sep}`, ""), "approve", join_request_id)
+                return i.bot.sdk.approvalGroupRequest(i.group_id, Bot[id].removePerfix(user_id), "approve", join_request_id)
             },
             declineRequest: (user_id, join_request_id, reject_reason = "", add_to_member_blacklist = false) => {
                 Bot.makeLog(
@@ -633,7 +635,7 @@ export const pickMethods = {
                     `${i.self_id} => ${i.group_id}, ${user_id}`,
                     true,
                 )
-                return i.bot.sdk.approvalGroupRequest(i.group_id, user_id.replace(`${id}${this.sep}`, ""), "decline", join_request_id, reject_reason, add_to_member_blacklist)
+                return i.bot.sdk.approvalGroupRequest(i.group_id, Bot[id].removePerfix(user_id), "decline", join_request_id, reject_reason, add_to_member_blacklist)
             },
             getGroupRequestList: () => {
                 return i.bot.sdk.getGroupRequestList(i.group_id)
@@ -641,12 +643,14 @@ export const pickMethods = {
             getGroupMemberBlackList: () => i.bot.sdk.getGroupMemberBlackList(i.group_id),
             addGroupMemberBlackList: (member_openids) => {
                 if (typeof member_openids === 'string') member_openids = [member_openids]
-                return i.bot.sdk.changeGroupMemberBlackList(i.group_id, 'add', member_openids.map(item => item.replace(`${id}${this.sep}`, "")))
+                return i.bot.sdk.changeGroupMemberBlackList(i.group_id, 'add', member_openids.map(item => item = Bot[id].removePerfix(item)))
             },
             delGroupMemberBlackList: (member_openids) => {
                 if (typeof member_openids === 'string') member_openids = [member_openids]
-                return i.bot.sdk.changeGroupMemberBlackList(i.group_id, 'del', member_openids.map(item => item.replace(`${id}${this.sep}`, "")))
+                return i.bot.sdk.changeGroupMemberBlackList(i.group_id, 'del', member_openids.map(item => item = Bot[id].removePerfix(item)))
             }
+            // is_owner/is_admin 用对象前部的 getCachedBotRole 版本（角色缓存+后台刷新），
+            // 不采用上游此处的 gml 直查版：每次判断都可能触发 getBotStatus API 调用
         }
     },
 
@@ -715,7 +719,7 @@ export const pickMethods = {
 
     async makeFriendMessage(data, event) {
         data.sender = {
-            user_id: `${data.self_id}${this.sep}${event.sender.user_id}`,
+            user_id: data.bot.addPerfix(event.sender.user_id),
             bot: event.sender.bot,
             nickname: event.sender.nickname,
             avatar: `https://q.qlogo.cn/qqapp/${data.bot.info.appid}/${event.sender.user_id}/0?t=${Date.now()}`,
@@ -739,6 +743,7 @@ export const pickMethods = {
                 data[key] = value;
             }
         }
+        data.extKv = event.extKv
 
         data.msg_elements = event.msg_elements || []
 
@@ -754,7 +759,7 @@ export const pickMethods = {
 
         data.reply = msg => this.sendFriendMsg({
             ...data, user_id: event.sender.user_id,
-        }, msg, { id: data.message_id, event_id: data.event_id })
+        }, msg, { id: data.message_id, event_id: data.event_id, hideAvatar: data.hideAvatar })
 
         data.getReply = async () => {
             const refId = data.source?.message_id || data.message?.find(i => i?.type === 'reply')?.id
@@ -777,7 +782,7 @@ export const pickMethods = {
 
     async makeGroupMessage(data, event) {
         data.sender = {
-            user_id: `${data.self_id}${this.sep}${event.sender.user_id}`,
+            user_id: data.bot.addPerfix(event.sender.user_id),
             bot: event.sender.bot,
             card: event.sender.card,
             nickname: event.sender.nickname || event.sender.card,
@@ -792,24 +797,16 @@ export const pickMethods = {
         if (!data.sender.nickname) {
             data.sender.nickname = await data.bot.users?.get(data.sender.user_id)?.nickname || ""
         }
-        data.group_id = `${data.self_id}${this.sep}${event.group_id}`
+        data.group_id = data.bot.addPerfix(event.group_id)
         data.group_openid = event.group_id
         data.group_unionid = event.group_unionid
 
-        let group_data = await data.bot.gl.get(data.group_id)
-        if (!group_data || !group_data?.group_name) {
-            try {
-                group_data = await data.bot.sdk.getGroupInfo(event.group_id)
-            } catch (e) {
-                group_data = null
-                Bot.makeLog("warn", ["获取群信息失败", e], data.self_id)
-            }
-        }
-
+        let group_data = await data.bot.pickGroup(data.group_id).getInfo()
+        
         data.group_data = {
             ...group_data,
             in_group: true,
-            group_unionid: event.group_unionid,
+            group_unionid: event.group_unionid || group_data.union_group_openid,
             group_openid: event.group_id
         }
         data.group_name = data.group_data.group_name
@@ -832,6 +829,7 @@ export const pickMethods = {
                 data[key] = value;
             }
         }
+        data.extKv = event.extKv
 
         data.msg_elements = event.msg_elements || []
 
@@ -846,7 +844,7 @@ export const pickMethods = {
 
         const atUser = data.mentions.find(m => !m.bot) ?? data.mentions.at(-1) ?? null;
 
-        data.at = atUser?.member_openid && !atUser?.is_you ? `${data.self_id}${this.sep}${atUser.member_openid}` : null;
+        data.at = atUser?.member_openid && !atUser?.is_you ? data.bot.addPerfix(atUser.member_openid) : null;
 
         data.atall = data.mentions.some(m => m.scope === "all")
         data.atme = !!atUser?.is_you
@@ -877,6 +875,10 @@ export const pickMethods = {
         data.reply = msg => this.sendGroupMsg({
             ...data, group_id: event.group_id,
         }, msg, { id: data.message_id })
+
+        data.replyPrivate = msg => this.sendFriendMsg({
+            ...data, user_id: event.sender.user_id,
+        }, msg, { id: data.message_id, hideAvatar: data.hideAvatar })
 
         data.getReply = async () => {
             const refId = data.source?.message_id || data.message?.find(i => i?.type === 'reply')?.id
@@ -996,7 +998,7 @@ export const pickMethods = {
             // 全体成员/机器人（含Bot自己被@）没有可缓存的个体资料；缺昵称也没有缓存价值
             if (!m.id || m.scope === "all" || m.bot || m.is_you) continue
             if (!m.username && !m.member_nickname) continue
-            const uid = `${data.self_id}${this.sep}${m.id}`
+            const uid = `${data.self_id}${config.sep}${m.id}`
             // 群名片属于群维度，只落本群gml；users按user聚合只存全局昵称，
             // 避免跨群回填把A群名片泄漏进B群（同setUserMap注释）
             if (gml) {

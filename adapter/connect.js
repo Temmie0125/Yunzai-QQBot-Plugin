@@ -120,7 +120,7 @@ export const connectMethods = {
             getSystemMsg: async () => {
                 const systemMsg = []
                 for (const group_id of Bot[id].gl.keys()) {
-                    const gid = String(group_id).replace(`${id}${this.sep}`, "")
+                    const gid = String(group_id).replace(`${id}${config.sep}`, "")
                     try {
                         const list = await Bot[id].sdk.getGroupRequestList(gid)
                         for (const req of list) {
@@ -128,7 +128,7 @@ export const connectMethods = {
                                 request_type: "group",
                                 sub_type: "add",
                                 group_id: String(group_id),
-                                user_id: `${id}${this.sep}${req.member_openid}`,
+                                user_id: `${id}${config.sep}${req.member_openid}`,
                                 nickname: req.username || req.nickname || "未知",
                                 comment: req.verify_info?.verify_message
                                     || req.verify_info?.review_qa_list?.map(qa => `${qa.question}：${qa.answer}`).join("\n")
@@ -149,6 +149,32 @@ export const connectMethods = {
 
             getGroupList: () => Bot[id].sdk.getGroupList().then((list) => list.filter(g => g.group_id)),
             getGroupArray: () => Bot[id].sdk.getGroupList(),
+
+            addPerfix: openid => {
+                if (!openid) throw new Error("openid为空")
+                const sep = config.sep || ":"
+                if (openid.includes(sep)) return openid
+                switch(config.perfix){
+                    case "botqq":
+                        return id + sep + openid
+                    case "appid":
+                        return Bot[id].info.appid + sep + openid
+                    case "none":
+                        return openid
+                    default:
+                        return id + sep + openid
+                }
+            },
+            removePerfix: mixId => {
+                if (!mixId) throw new Error("mixId为空")
+                const sep = config.sep || ":"
+                if (mixId.startsWith("qg_")) return mixId.slice(3)
+                if (mixId.startsWith(id + sep)) return mixId.replace(id + sep, "")
+                if (mixId.startsWith(Bot[id].info.appid + sep)) return mixId.replace(Bot[id].info.appid + sep, "")
+                return mixId
+            },
+            
+            getGenerateUrl: callback_data => data.bot.sdk.getGenerateUrl(callback_data)
         }
 
         Bot[id].sdk.logger = {}
@@ -201,7 +227,7 @@ export const connectMethods = {
         let kept = 0, moved = 0
         for (const [key, info] of [...bot.fl]) {
             // 仅清理群Bot复合ID条目；qg_频道等其它键保持原语义
-            if (!String(key).startsWith(`${id}${this.sep}`)) continue
+            if (!String(key).startsWith(`${id}${config.sep}`)) continue
             if (info?.friend || await this.hasC2CEvidence(id, key)) {
                 kept++
                 continue

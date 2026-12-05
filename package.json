@@ -3,9 +3,9 @@
   "type": "module",
   "author": "windtrace",
   "dependencies": {
-    "@windtrace/qq-group-bot": "github:Temmie0125/qq-group-bot#v1.0.48-patched",
+    "@windtrace/qq-group-bot": "github:Temmie0125/qq-group-bot#v1.0.49-patched",
     "qrcode": "^1.5.4",
-    "sharp": "^0.33.5",
+    "sharp": "^0.35.6",
     "silk-wasm": "^3.6.3",
     "url-regex-safe": "^4.0.0"
   }

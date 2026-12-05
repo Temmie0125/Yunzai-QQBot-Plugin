@@ -23,7 +23,6 @@ class QQBotAdapter {
         } catch {}
         this.version = `@windtrace/qq-group-bot v${sdkVersion}`
 
-        this.sep = ":"
         this.bind_user = {}
         this.appid = {}
         this.config = config

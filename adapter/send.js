@@ -179,8 +179,8 @@ export const sendMethods = {
             // C2C主动消息发送成功即确认好友关系（对非好友会发送失败）：
             // "添加后从未发言、无任何私聊记录"的好友在收到推送时自动回到好友表
             if (rets.data?.length && data.user_id) {
-                const openid = String(data.user_id).replace(`${data.self_id}${this.sep}`, "")
-                const user_id = `${data.self_id}${this.sep}${openid}`
+                const openid = String(data.user_id).replace(`${data.self_id}${config.sep}`, "")
+                const user_id = `${data.self_id}${config.sep}${openid}`
                 this.setFriendMap({
                     bot: data.bot,
                     user_id,

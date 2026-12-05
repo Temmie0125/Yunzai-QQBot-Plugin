@@ -33,6 +33,8 @@ export const { config, configSave } = await makeConfig("QQBot", {
     // 群课表等）的浏览器HTTP缓存会让换头像后最长一个月显示旧图。适配器在构造的头像URL上按此分钟数
     // 分桶追加t参数强制回源，默认60分钟；<=0 表示每次调用都变化（完全绕过缓存）。仅影响适配器构造的头像URL，不影响事件直链
     avatarCacheMinutes: 60,
+    sep: ":",
+    perfix: "botqq",
     rawButton: {},
     markdown: {},
     template: {},
@@ -53,7 +55,10 @@ export const { config, configSave } = await makeConfig("QQBot", {
         "参考：https://gitee.com/wind-trace-typ/Yunzai-QQBot-Plugin",
         "bot中的newapi为新版api，internal为分片内网上传开关，region为腾讯云cos地域，concurrency为分片上传并发数量，sandbox为沙箱环境，maxRetry为最大重试次数，timeout为超时时间",
         "如果一直提示put超时可将concurrency调低，最低1，如果是腾讯云服务器可以将internal设置为true，并将region设置为服务器所在地域对应cos的region，然后将concurrency设置为20",
-        "forwardMethod中split为逐条拆发，merge为合并为一条消息，条目间用分割线隔开，image为渲染为一张图片发送，自行选择发送方式，url=发送伪造合并信息页面链接，card=发送伪造合并信息卡片"
+        "forwardMethod中split为逐条拆发，merge为合并为一条消息，条目间用分割线隔开，image为渲染为一张图片发送，自行选择发送方式，url=发送伪造合并信息页面链接，card=发送伪造合并信息卡片",
+        "perfix可选botqq,appid,none，perfix与实际user_id和group_id的前缀有关，如果选如果如果为botqq，则前缀为机器人的qq，如果为appid则前缀为机器人的appid，如果为none则不加前缀且屏蔽sep连接符",
+        "sep为perfix和openid连接符，默认为:，请勿将sep设置为字母或者数字,否则会导致id出各种问题",
+        "如果从TRSS版本迁移，需要使用旧的数据，可将perfix设置为botqq,然后sep根据系统设置，windows设置为，其他系统设置为:"
     ],
 })
 
