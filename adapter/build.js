@@ -6,6 +6,8 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { config, sharp } from "./context.js"
 import { compressImage } from "../lib/media.js"
+import { emoji_map, EMOJI_IMG_ROOT } from "../lib/emojiMap.js"
+import { existsSync } from "node:fs";
 
 export const buildMethods = {
     isMp3(buf) {
@@ -311,12 +313,27 @@ export const buildMethods = {
             }
 
             switch (i.type) {
+                case "face":
+                    if (data.platform.startsWith("QQ")){
+                        let img_path = path.join(EMOJI_IMG_ROOT, `${i.id}`, "png", `${i.id}.png`)
+                        if (existsSync(img_path)) {
+                            i = {
+                                type: 'image',
+                                width: '20',
+                                height: '20',
+                                file: img_path
+                            }
+                            let { des, url } = await this.makeMarkdownImage(data, i)
+                            content += `${des}${url}`
+                            break
+                        }
+                    }
+                    break
                 case "voice":
                 case "record":
                     i.type = "audio"
                     i.file = await this.makeRecord(i.file)
                 case "video":
-                case "face":
                 case "ark":
                 case "embed":
                 case "file":
@@ -578,12 +595,27 @@ export const buildMethods = {
             }
 
             switch (i.type) {
+                case "face":
+                    if (data.platform.startsWith("QQ")){
+                        let img_path = path.join(EMOJI_IMG_ROOT, `${i.id}`, "png", `${i.id}.png`)
+                        if (existsSync(img_path)) {
+                            i = {
+                                type: 'image',
+                                width: '20',
+                                height: '20',
+                                file: img_path
+                            }
+                            let { des, url } = await this.makeMarkdownImage(data, i)
+                            content += `${des}${url}`
+                            break
+                        }
+                    }
+                    break
                 case "voice":
                 case "record":
                     i.type = "audio"
                     i.file = await this.makeRecord(i.file)
                 case "video":
-                case "face":
                 case "ark":
                 case "embed":
                 case "file":
@@ -766,6 +798,12 @@ export const buildMethods = {
                     if (!i.text || !i.text.trim()) continue
                     break
                 case "face":
+                    if (data.platform.startsWith("QQ")) {
+                        if (emoji_map[i.id]){
+                            i = { type: "text", text: emoji_map[i.id] }
+                            break
+                        } else continue
+                    }
                 case "ark":
                 case "embed":
                     break
