@@ -27,8 +27,7 @@ export const pickMethods = {
             ...Bot[id].fl.get(user_id),
             self_id: id,
             bot: Bot[id],
-            user_id: Bot[id].removePerfix(user_id),
-            platform: "QQ-private"
+            user_id: Bot[id].removePerfix(user_id)
         }
         return {
             ...i,
@@ -81,8 +80,7 @@ export const pickMethods = {
             self_id: id,
             bot: Bot[id],
             user_id: Bot[id].removePerfix(user_id),
-            group_id: Bot[id].removePerfix(group_id),
-            platform: "QQ-group-member"
+            group_id: Bot[id].removePerfix(group_id)
         }
         return {
             ...this.pickFriend(id, user_id),
@@ -195,8 +193,7 @@ export const pickMethods = {
             ...Bot[id].gl.get(group_id),
             self_id: id,
             bot: Bot[id],
-            group_id: Bot[id].removePerfix(group_id),
-            platform: "QQ-group"
+            group_id: Bot[id].removePerfix(group_id)
         }
         return {
             ...i,
@@ -388,8 +385,7 @@ export const pickMethods = {
             ...Bot[id].fl.get(user_id),
             self_id: id,
             bot: Bot[id],
-            user_id: user_id.replace(/^qg_/, ""),
-            platform: "guild-private"
+            user_id: user_id.replace(/^qg_/, "")
         }
         return {
             ...i,
@@ -407,8 +403,7 @@ export const pickMethods = {
             bot: Bot[id],
             src_guild_id: guild_id[0],
             src_channel_id: guild_id[1],
-            user_id: user_id.replace(/^qg_/, ""),
-            platform: "guild-channel-member"
+            user_id: user_id.replace(/^qg_/, "")
         }
         return {
             ...this.pickGuildFriend(id, user_id),
@@ -425,8 +420,7 @@ export const pickMethods = {
             self_id: id,
             bot: Bot[id],
             guild_id: guild_id[0],
-            channel_id: guild_id[1],
-            platform: "guild-channel"
+            channel_id: guild_id[1]
         }
         return {
             ...i,
