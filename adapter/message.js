@@ -426,6 +426,8 @@ export const messageMethods = {
             time: event.timestamp || Math.floor(Date.now() / 1000),
         }
 
+        let logText = ''
+
         if (data.notice_type === "friend") {
             if (data.sub_type === "decrease")
                 data.sender.is_friend = false
@@ -435,6 +437,7 @@ export const messageMethods = {
                 ...data, user_id: event.user_id,
             }, msg, { event_id: data.event_id })
             this.setFriendMap(data)
+            logText += `好友[U:${data.nickname || ''}(${data.user_id})]`
         }
 
         if (data.notice_type === "group") {
@@ -468,24 +471,44 @@ export const messageMethods = {
             data.reply = msg => this.sendGroupMsg({
                 ...data, group_id: event.group_id,
             }, msg, { event_id: data.event_id })
+            logText += `群聊[G:${data.group_name || ''}(${data.group_id})]`
         }
         if (data.notice_type === "guild") {
             data.user_id = "qg_" + uid
             data.platform = "guild-notice"
+            logText += `频道用户[GUser:(${data.user_id})]`
+        }
+        if (data.notice_type === "channel"){
+            data.platform = "guild-channel-notice"
+            logText += `频道[C:(${event.channel_id})]`
         }
 
         switch (data.sub_type) {
             case "audit":
+                logText += `审核事件`
+                logger.info(logText)
                 return this.makeaudit(event)
             case "action":
                 return this.makeCallback(id, event)
             case "increase": {
+                if (data.notice_type === "friend") {
+                    logText = `新增${logText}`
+                }
+                if (data.notice_type === "group") {
+                    logText += `新增成员[U:${data.nickname || ''}(${data.user_id})]`
+                }
                 if (data.notice_type !== "guild") {
                     if (Bot.autoRecordMessage === true) saveNotice(data)
                 }
                 break
             }
             case "decrease": {
+                if (data.notice_type === "friend") {
+                    logText = `减少${logText}`
+                }
+                if (data.notice_type === "group") {
+                    logText += `减少成员[U:${data.nickname || ''}(${data.user_id})]`
+                }
                 if (data.notice_type !== "guild") {
                     this.delGroupMemberMap(data)
                     if (Bot.autoRecordMessage === true) saveNotice(data)
@@ -493,11 +516,14 @@ export const messageMethods = {
                 break
             }
             case "add":
+                logText = `新增${logText}`
                 if (data.notice_type === "group") {
                     // 缓存本群信息
                     data.bot.pickGroup(data.group_id).getBotStatus()
                 }
+                break
             case "del":
+                logText = `减少${logText}`
                 if (data.notice_type !== "guild") {
                     if (Bot.autoRecordMessage === true) saveNotice(data)
                     //this.delGroupMap(data)
@@ -513,12 +539,14 @@ export const messageMethods = {
                 data.invited_by = event.invited_by
                 data.verify_info = event.verify_info
                 data.join_request_id = event.join_request_id
+                logText += `新用户[U:${data.nickname || ''}(${data.user_id})]请求加入${logText}`
                 break
             default:
                 Bot.makeLog("warn", ["未知通知", event], id)
                 return
         }
 
+        logger.info(logText)
         // 黑名单拦截（在 Bot.em 下发事件前）
         if (this._checkBlacklist(data)) return
 
