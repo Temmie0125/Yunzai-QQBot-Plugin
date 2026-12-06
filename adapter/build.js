@@ -320,7 +320,7 @@ export const buildMethods = {
                         if (await isUrlAvailable(img_url) && await isUrlAvailable(jump_url)){
                             content += `![img scheme="${jump_url}" #20px #20px](${img_url})`
                         }
-                    }
+                    } else messages.push([i])
                     break
                 case "voice":
                 case "record":
@@ -595,7 +595,7 @@ export const buildMethods = {
                         if (await isUrlAvailable(img_url) && await isUrlAvailable(jump_url)){
                             content += `![img scheme="${jump_url}" #20px #20px](${img_url})`
                         }
-                    }
+                    } else messages.push([i])
                     break
                 case "voice":
                 case "record":
