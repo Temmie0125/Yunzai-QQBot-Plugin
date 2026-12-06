@@ -7,7 +7,6 @@ import path from "node:path"
 import { config, sharp } from "./context.js"
 import { compressImage } from "../lib/media.js"
 import { emoji_map, HTTP_EMOJI_IMG_ROOT, isUrlAvailable } from "../lib/emojiMap.js"
-import { existsSync } from "node:fs";
 
 export const buildMethods = {
     isMp3(buf) {
