@@ -149,8 +149,8 @@ Bot.makeMarkdownMsg = async (data, msg) => {
 | 接口 | 参数 | 场景 | 说明 |
 | --- | --- | --- | --- |
 | `e.reply(msg)` | `msg`: string/array | 私聊、群聊、频道、频道私聊 | 回复当前消息，按平台自动选择发送方式 |
-| `e.replyPrivate(msg)` | `msg`: string/array | 群聊 | 通过群消息向发送者推送私聊，前提是该用户已添加机器人 |
-| `e.getReply()` | 无 | 私聊、群聊 | 获取当前消息引用的消息，开启消息存储时返回完整消息结构 |
+| `e.replyPrivate(msg)` | `msg`: string/array | 群聊 | 使用群消息id向发送者推送私聊，前提是该用户已添加机器人（可从fl取对应用户对象，并判断is_friend字段是否为true） |
+| `e.getReply()` | 无 | 私聊、群聊 | 获取当前消息id直接回复消息，开启消息存储时返回完整消息结构 |
 | `e.getGenerateUrl(callback_data)` | `callback_data`: string(32) | 私聊、群聊 | 获取带回调数据的机器人分享链接，回调数据会在新增好友时传入，参考[🔗分享链接.js](https://gitee.com/wind-trace-typ/wind-js/blob/master/%E5%88%86%E4%BA%AB%E9%93%BE%E6%8E%A5.js) |
 | `e.sendInputNotify(seconds)` | `seconds`: number，默认 30 | 私聊 | 设置「正在输入」状态，用户再次发送或机器人发消息后自动打断 |
 | `e.getBotInfo()` | 无 | 群聊 | 获取机器人在当前群内的成员信息 |
@@ -492,6 +492,10 @@ export class feedback extends plugin {
 - 此统计仅统计sendMsg过程中从开放平台api返回的报错，其他如插件报错、消息解析报错等不统计
 
 - 发送`#最近报错`和`#报错排行`可分别查看最近报错和报错类型排行
+
+- 发送`#清空报错`（仅主人）或在webadapter「报错统计」页点击顶部红色的「清空」按钮并确认，可一键清空所有报错数据：Redis 中的报错记录、报错类型统计、附件索引与文件路径映射，以及`data/errFile`下全部落盘的报错附件文件，操作不可恢复
+
+- 报错数据仅存于 Redis 与`data/errFile`，不写入 SQLite；框架自身的`logs/error.log`不属于本功能，不会被清空
 
 </details>
 

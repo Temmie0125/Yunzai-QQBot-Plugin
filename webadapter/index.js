@@ -10,7 +10,7 @@
 //   - logger     : 日志对象
 import path from "node:path"
 import fs from "node:fs"
-import { getSendErrors, getSendErrorTypes } from "../lib/errorStore.js"
+import { getSendErrors, getSendErrorTypes, clearSendErrors } from "../lib/errorStore.js"
 
 // 不在页面展示的字段（含敏感信息或无需 Web 设置的）
 const HIDDEN = new Set(["tips", "token", "keyboardid", "toQRCode", "toBotUpload"])
@@ -353,6 +353,18 @@ export function init(ctx) {
         const rank = await getSendErrorTypes(topN)
         res.json({ ok: true, rank })
       } catch (e) {
+        res.status(500).json({ ok: false, error: e.message })
+      }
+    })
+
+    // 一键清空全部报错数据：Redis 报错记录/类型统计/附件索引与路径映射 + 落盘附件文件
+    // 由「报错统计」页的红色清空按钮在弹窗确认后调用（registerApi 自带登录鉴权）
+    ctx.registerApi("post", "/qqbot-err/clear", async (_req, res) => {
+      try {
+        const cleared = await clearSendErrors()
+        res.json({ ok: true, ...cleared })
+      } catch (e) {
+        logger.error(e)
         res.status(500).json({ ok: false, error: e.message })
       }
     })
