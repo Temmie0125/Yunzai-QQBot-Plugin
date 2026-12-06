@@ -479,6 +479,8 @@ export class feedback extends plugin {
   - chunkSize: Number 分片数量，默认2
   - delay: Number 分片延迟，默认100
 
+- segment.face(id), 用于发送qq表情包，id为表情包id，可在[🔗qq表情包](https://cnb.cool/windtrace/wind-img/-/tree/main/emoji)中查看，普通消息使用控制字符,手机端可自动解析，md消息使用图片+scheme，直接看为静态图片，点击会跳转cnb的动态webp图
+
 </details>
 
 <details><summary>报错统计</summary>
