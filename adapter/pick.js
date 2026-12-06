@@ -234,6 +234,13 @@ export const pickMethods = {
         const quoteEl = elements.find(e => e?.message_type === 103)
             || (data.ref_msg_idx ? elements[0] : null)
         if (!data.ref_msg_idx && !(quoteEl && eventType === 103)) return
+        // SDK 1.0.49 的 parse 恢复了把 message_scene.ext 里的 ref_msg_idx（平台对引用重新加密的密文）
+        // 直接推成 reply 段的行为（fork 曾在 SDK 侧删除）。该密文不是真实 message_id，而 TRSS loader
+        // 对 e.message 里每个 reply 段都会覆盖 e.reply_id/e.getReply（lib/plugins/loader.js，后段覆盖前段），
+        // 密文段查本地存储必然 miss，下游插件的 e.getReply() 会恒为空（表现为"请先引用或附带一张图片"）。
+        // fork 的解析链只注入真实 id 的 reply 段（见下方 unshift），先把密文段摘掉
+        if (Array.isArray(data.message) && data.ref_msg_idx)
+            data.message = data.message.filter(i => !(i?.type === "reply" && i.id === data.ref_msg_idx))
         const type = data.group_id ? "group" : "private"
         const key = data.group_id || data.user_id
         try {
