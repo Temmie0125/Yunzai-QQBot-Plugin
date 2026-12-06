@@ -27,11 +27,12 @@ export const pickMethods = {
             ...Bot[id].fl.get(user_id),
             self_id: id,
             bot: Bot[id],
-            user_id: Bot[id].removePerfix(user_id)
+            user_id: Bot[id].removePerfix(user_id),
+            platform: "QQ-private"
         }
         return {
             ...i,
-            sendMsg: msg => this.sendFriendMsg(i, msg),
+            sendMsg: msg => this.sendFriendMsg(i, msg, { sender: { nickname: i.nickname || '' } }),
             getMsg: async (message_id) => {
                 if (!message_id) return
                 if (message_id.startsWith("ROBOT1.0_")){
@@ -80,12 +81,13 @@ export const pickMethods = {
             self_id: id,
             bot: Bot[id],
             user_id: Bot[id].removePerfix(user_id),
-            group_id: Bot[id].removePerfix(group_id)
+            group_id: Bot[id].removePerfix(group_id),
+            platform: "QQ-group-member"
         }
         return {
             ...this.pickFriend(id, user_id),
             ...i,
-            sendMsg: (msg, message_id = undefined) => this.sendFriendMsg(i, msg, { id: message_id }),
+            sendMsg: (msg, message_id = undefined) => this.sendFriendMsg(i, msg, { id: message_id, sender: { nickname: i.nickname || '' } }),
             getInfo: async (force = false) =>{ // 兼容
                 let data = i.bot.gml.get(Bot[id].addPerfix(i.group_id))?.get(Bot[id].addPerfix(i.user_id))
                 if (!force && data && data.nickname) return data
@@ -193,11 +195,12 @@ export const pickMethods = {
             ...Bot[id].gl.get(group_id),
             self_id: id,
             bot: Bot[id],
-            group_id: Bot[id].removePerfix(group_id)
+            group_id: Bot[id].removePerfix(group_id),
+            platform: "QQ-group"
         }
         return {
             ...i,
-            sendMsg: msg => this.sendGroupMsg(i, msg),
+            sendMsg: msg => this.sendGroupMsg(i, msg, { group_data: { group_name: i.group_name || '' } }),
             recallMsg: message_id => this.recallGroupMsg(i, message_id),
             getMsg: async (message_id) => {
                 if (!message_id) return
@@ -385,7 +388,8 @@ export const pickMethods = {
             ...Bot[id].fl.get(user_id),
             self_id: id,
             bot: Bot[id],
-            user_id: user_id.replace(/^qg_/, "")
+            user_id: user_id.replace(/^qg_/, ""),
+            platform: "guild-private"
         }
         return {
             ...i,
@@ -403,7 +407,8 @@ export const pickMethods = {
             bot: Bot[id],
             src_guild_id: guild_id[0],
             src_channel_id: guild_id[1],
-            user_id: user_id.replace(/^qg_/, "")
+            user_id: user_id.replace(/^qg_/, ""),
+            platform: "guild-channel-member"
         }
         return {
             ...this.pickGuildFriend(id, user_id),
@@ -420,7 +425,8 @@ export const pickMethods = {
             self_id: id,
             bot: Bot[id],
             guild_id: guild_id[0],
-            channel_id: guild_id[1]
+            channel_id: guild_id[1],
+            platform: "guild-channel"
         }
         return {
             ...i,
