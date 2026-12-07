@@ -775,9 +775,10 @@ export const buildMethods = {
 
             switch (i.type) {
                 case "at":
-                    if (i.qq === "all")
+                    if (i.qq === "all"){
                         i = { type: "text", text: "<qqbot-at-everyone />" }
                         break
+                    }
                     continue
                 case "text":
                     if (!i.text || !i.text.trim()) continue
