@@ -11,6 +11,9 @@
 import path from "node:path"
 import fs from "node:fs"
 import { getSendErrors, getSendErrorTypes, clearSendErrors } from "../lib/errorStore.js"
+import * as qqLogin from "../lib/dashboard/login.js"
+import { listBots, listBotGroups } from "../lib/dashboard/api.js"
+import { fetchStats } from "../lib/dashboard/datareport.js"
 
 // 不在页面展示的字段（含敏感信息或无需 Web 设置的）
 const HIDDEN = new Set(["tips", "token", "keyboardid", "toQRCode", "toBotUpload"])
@@ -113,6 +116,14 @@ export function init(ctx) {
     title: "报错统计",
     icon: "❗",
     src: "errors.html",
+  })
+
+  // QQ 开放平台：扫码登录 → 开发者主体 → 机器人列表 → 运营数据
+  ctx.registerPage({
+    id: "qqbot-open",
+    title: "QQ开放平台",
+    icon: "🌐",
+    src: "qqopen.html",
   })
 
   let apiReady = false
@@ -399,6 +410,121 @@ export function init(ctx) {
         res.status(500).json({ ok: false, error: e.message })
       }
     })
+
+    // ====== QQ 开放平台（q.qq.com 后台：登录 / 开发者主体 / 机器人 / 运营数据） ======
+    const OPEN = "/qqbot-open"
+    // 统一处理接口错误：登录态失效时删除过期 Cookie，让前端回到扫码登录
+    const guard = (fn) => async (req, res) => {
+      try {
+        await fn(req, res)
+      } catch (err) {
+        if (err?.expired) {
+          await qqLogin.logout().catch(() => {})
+          return res.json({ ok: false, expired: true, error: err.message || "登录态已失效，已清除 Cookie" })
+        }
+        res.json({ ok: false, error: err?.message || String(err) })
+      }
+    }
+
+    // 登录状态 + 已选主体的机器人列表；Cookie 过期会自动删除 cookie.json 并返回 expired
+    ctx.registerApi("get", `${OPEN}/status`, guard(async (_req, res) => {
+      res.json({ ok: true, ...(await qqLogin.checkLogin()) })
+    }))
+
+    // 生成登录二维码
+    ctx.registerApi("post", `${OPEN}/qr`, guard(async (_req, res) => {
+      res.json({ ok: true, ...(await qqLogin.startQrLogin()) })
+    }))
+
+    // 轮询扫码结果：waiting / scanned / developers / expired / error
+    ctx.registerApi("get", `${OPEN}/qr/status`, guard(async (req, res) => {
+      res.json({ ok: true, ...(await qqLogin.pollQrLogin(String(req.query.id || ""))) })
+    }))
+
+    // 扫码后选择开发者主体，成功即把 Cookie 写入 data/dashboard/cookie.json
+    ctx.registerApi("post", `${OPEN}/select-developer`, guard(async (req, res) => {
+      const body = req.body || {}
+      const result = await qqLogin.selectDeveloper(String(body.id || ""), String(body.developerId || ""))
+      res.json({ ok: true, ...result })
+    }))
+
+    // 开发者主体列表（refresh=1 时从开放平台重新拉取）
+    ctx.registerApi("get", `${OPEN}/developers`, guard(async (req, res) => {
+      const status = await qqLogin.checkLogin({ probe: false })
+      if (!status.loggedIn) return res.json({ ok: false, expired: true, error: "未登录 QQ 开放平台" })
+      const data = req.query.refresh === "1" ? await qqLogin.refreshDevelopers() : status
+      res.json({
+        ok: true,
+        developers: data.developers || [],
+        developer: data.developer || null,
+        account: data.account || status.account || null,
+        warning: data.warning || "",
+      })
+    }))
+
+    // 切换开发者主体：新版 switch_developer，随后返回该主体的机器人列表
+    ctx.registerApi("post", `${OPEN}/switch-developer`, guard(async (req, res) => {
+      const rec = await qqLogin.getCookieRecord()
+      if (!rec) return res.json({ ok: false, expired: true, error: "未登录 QQ 开放平台" })
+      const result = await qqLogin.switchDeveloper(String((req.body || {}).developerId || ""))
+      const next = await qqLogin.getCookieRecord()
+      const developerId = result.developer?.id || result.account?.developerId || ""
+      const bots = await listBots(next.cookie, developerId)
+      res.json({ ok: true, ...result, bots })
+    }))
+
+    // 当前主体名下的机器人列表（新版 list_bots 必须带 developer_id）
+    ctx.registerApi("get", `${OPEN}/bots`, guard(async (_req, res) => {
+      const rec = await qqLogin.getCookieRecord()
+      if (!rec) return res.json({ ok: false, expired: true, error: "未登录 QQ 开放平台" })
+      const developerId = rec.account?.developerId || rec.developer?.id || ""
+      res.json({ ok: true, bots: await listBots(rec.cookie, developerId), developer: rec.developer || null })
+    }))
+
+    // 机器人可加入的群列表（其他 api）
+    ctx.registerApi("get", `${OPEN}/groups`, guard(async (req, res) => {
+      const rec = await qqLogin.getCookieRecord()
+      if (!rec) return res.json({ ok: false, expired: true, error: "未登录 QQ 开放平台" })
+      res.json({ ok: true, groups: await listBotGroups(String(req.query.appid || ""), rec.cookie) })
+    }))
+
+    // 某机器人的运营数据（当天已刷新则直接读本地记录）
+    ctx.registerApi("get", `${OPEN}/datareport`, guard(async (req, res) => {
+      const q = req.query || {}
+      res.json({
+        ok: true,
+        ...(await fetchStats({
+          appid: String(q.appid || ""),
+          range: String(q.range || "7d"),
+          start: String(q.start || ""),
+          end: String(q.end || ""),
+        })),
+      })
+    }))
+
+    // 强制从开放平台重新拉取一次运营数据并立即落盘
+    ctx.registerApi("post", `${OPEN}/datareport/refresh`, guard(async (req, res) => {
+      const q = req.query || {}
+      res.json({
+        ok: true,
+        ...(await fetchStats({
+          appid: String(q.appid || ""),
+          range: String(q.range || "7d"),
+          force: true,
+        })),
+      })
+    }))
+
+    // 手动粘贴 Cookie（校验通过才落盘）
+    ctx.registerApi("post", `${OPEN}/cookie`, guard(async (req, res) => {
+      res.json({ ok: true, ...(await qqLogin.importCookie(String((req.body || {}).cookie || ""))) })
+    }))
+
+    // 退出登录：删除 data/dashboard/cookie.json
+    ctx.registerApi("post", `${OPEN}/logout`, guard(async (_req, res) => {
+      await qqLogin.logout()
+      res.json({ ok: true })
+    }))
 
     apiReady = true
   }

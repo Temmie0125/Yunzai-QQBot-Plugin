@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QQ开放平台</title>
+    <style>
+        :root {
+            --accent: #0099ff;
+            --accent-hover: #0084db;
+            --bg: #f5f7fa;
+            --card: #ffffff;
+            --border: #e6e9ef;
+            --field-border: #dcdfe6;
+            --text: #1a1a1a;
+            --text-secondary: #8a8f99;
+            --danger: #f5483b;
+            --ok: #21a366;
+            --warn: #c8741a;
+            --radius: 14px;
+        }
+
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        html, body { height: 100%; margin: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+            color: var(--text);
+            background: var(--bg);
+            -webkit-font-smoothing: antialiased;
+        }
+        .app { min-height: 100vh; display: flex; flex-direction: column; }
+        .topbar {
+            flex: 0 0 auto; min-height: 58px; display: flex; align-items: center; justify-content: space-between;
+            padding: 8px 20px; background: var(--card); border-bottom: 1px solid var(--border);
+            position: sticky; top: 0; z-index: 20; gap: 10px; flex-wrap: wrap;
+        }
+        .brand { display: flex; align-items: center; gap: 9px; }
+        .brand-logo { width: 28px; height: 30px; display: inline-flex; align-items: center; justify-content: center; color: var(--accent); }
+        .brand-logo svg { width: 24px; height: 26px; }
+        .topbar h1 { font-size: 16px; margin: 0; font-weight: 600; }
+        .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); }
+        .pill.ok { color: var(--ok); border-color: rgba(33, 163, 102, .35); background: rgba(33, 163, 102, .08); }
+        .pill.bad { color: var(--text-secondary); background: #f5f6f8; }
+        button.act, button.plain, button.range-btn {
+            height: 32px; padding: 0 13px; border: 1px solid var(--border); border-radius: 8px;
+            background: #fff; color: var(--text); font-size: 13px; cursor: pointer; transition: .15s;
+        }
+        button.act { background: var(--accent); color: #fff; border-color: var(--accent); }
+        button.act:hover { background: var(--accent-hover); }
+        button.plain:hover, button.range-btn:hover { background: #f2f3f5; }
+        button:disabled { opacity: .5; cursor: not-allowed; }
+        button.range-btn.active { background: rgba(0, 153, 255, .1); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+        .content { padding: 18px 20px 70px; max-width: 1120px; margin: 0 auto; width: 100%; }
+        .section {
+            background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+            padding: 18px 20px; margin-bottom: 16px;
+        }
+        .section h2 { font-size: 15px; margin: 0 0 10px; font-weight: 600; }
+        .section h3 { font-size: 13px; margin: 18px 0 10px; font-weight: 600; }
+        .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .muted { color: var(--text-secondary); font-size: 12px; }
+        .hint {
+            border: 1px solid rgba(200, 116, 26, .35); background: rgba(200, 116, 26, .07);
+            color: var(--warn); font-size: 13px; padding: 10px 12px; border-radius: 8px; margin-bottom: 16px;
+        }
+        .err { color: var(--danger); font-size: 13px; padding: 10px 0; }
+        .loading { color: var(--text-secondary); font-size: 13px; padding: 22px 0; text-align: center; }
+        .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+        .qr-wrap { text-align: center; padding: 6px 0 4px; }
+        #qrImg { width: 190px; height: 190px; margin: 14px auto 0; display: block; border: 1px solid var(--border); border-radius: 8px; }
+        #qrImg[hidden] { display: none; }
+        textarea {
+            width: 100%; min-height: 100px; padding: 10px; border: 1px solid var(--field-border);
+            border-radius: 8px; font-size: 13px; font-family: ui-monospace, Consolas, monospace; resize: vertical;
+        }
+        input[type=date] {
+            height: 32px; padding: 0 8px; border: 1px solid var(--field-border); border-radius: 8px;
+            font-size: 13px; color: var(--text); background: #fff;
+        }
+
+        /* ===== 账号卡（列表视图） ===== */
+        .account-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 16px; overflow: hidden; }
+        .account-trigger {
+            width: 100%; border: 0; background: transparent; cursor: pointer; text-align: left;
+            display: flex; align-items: center; gap: 12px; padding: 14px 18px; flex-wrap: wrap;
+        }
+        .account-trigger:hover { background: #fafbfc; }
+        .account-avatar {
+            width: 44px; height: 44px; border-radius: 50%; flex: 0 0 auto;
+            border: 1px solid var(--border); background: #eef0f3; position: relative; overflow: hidden;
+            display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 600; color: var(--accent);
+        }
+        .account-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+        .account-info { min-width: 120px; }
+        .account-name { font-size: 14px; font-weight: 600; }
+        .account-qq { font-size: 11px; color: var(--text-secondary); margin-top: 3px; }
+        .account-subject { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 180px; font-size: 12px; }
+        .account-subject .sub-name { font-weight: 600; }
+        .account-subject .sub-mail { color: var(--text-secondary); }
+        .subject-tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(0, 153, 255, .09); color: var(--accent); }
+        .account-switch { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+        .dev-panel { border-top: 1px solid var(--border); padding: 14px 18px 18px; background: #fafbfc; }
+        .dev-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .dev-panel-head b { font-size: 14px; }
+        .dev-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 12px; }
+        .dev-chip {
+            border: 1px solid var(--border); border-radius: 10px; background: #fff; padding: 10px 12px;
+            text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 4px; transition: .15s;
+        }
+        .dev-chip:hover { border-color: var(--accent); }
+        .dev-chip.active { border-color: var(--accent); background: rgba(0, 153, 255, .06); }
+        .dev-name { font-size: 13px; font-weight: 600; }
+        .dev-sub { font-size: 11px; color: var(--text-secondary); }
+        .dev-badge { font-size: 11px; color: var(--accent); }
+
+        /* ===== 机器人列表 ===== */
+        .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+        .page-title { font-size: 20px; font-weight: 600; margin: 0; }
+        .page-sub { font-size: 13px; color: var(--text-secondary); margin: 6px 0 0; }
+        .bots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+        .bot-card {
+            background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+            cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s;
+        }
+        .bot-card:hover { border-color: var(--accent); box-shadow: 0 4px 16px rgba(0, 153, 255, .1); transform: translateY(-1px); }
+        .bot-card.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(0, 153, 255, .15); }
+        .bot-card.banned { opacity: .78; }
+        .bot-head { display: flex; align-items: center; gap: 11px; }
+        .bot-avatar {
+            width: 48px; height: 48px; border-radius: 12px; flex: 0 0 auto; overflow: hidden;
+            display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18px; font-weight: 600;
+        }
+        .bot-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .bot-info { flex: 1; min-width: 0; }
+        .bot-name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .bot-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+        .role-tag { font-size: 10px; color: var(--accent); border: 1px solid rgba(0, 153, 255, .3); border-radius: 4px; padding: 1px 5px; }
+        .bot-status { display: flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 11px; color: var(--text-secondary); }
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #c4c8cf; }
+        .status-dot.on { background: var(--ok); }
+        .status-dot.danger { background: var(--danger); }
+        .status-dot.warn { background: var(--warn); }
+        .bot-status-text.danger { color: var(--danger); font-weight: 600; }
+        .bot-action { color: #b9bec7; font-size: 20px; line-height: 1; }
+        .bot-foot {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            border-top: 1px solid #f1f2f5; margin-top: 12px; padding-top: 10px; font-size: 11px; color: var(--text-secondary);
+        }
+        .bot-stats { display: flex; gap: 14px; flex-wrap: wrap; }
+        .bot-stats b { color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 3px; }
+        .bot-appid { font-family: ui-monospace, Consolas, monospace; font-size: 10px; }
+        .empty { grid-column: 1 / -1; text-align: center; padding: 36px 10px; color: var(--text-secondary); font-size: 13px; line-height: 1.8; }
+
+        /* ===== 运营数据视图（独立页面） ===== */
+        .detail-head {
+            display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+            background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+            padding: 12px 16px; margin-bottom: 16px;
+        }
+        .detail-bot { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 180px; }
+        .detail-avatar {
+            width: 40px; height: 40px; border-radius: 10px; flex: 0 0 auto; overflow: hidden;
+            display: flex; align-items: center; justify-content: center;
+            color: #fff; font-size: 16px; font-weight: 600;
+        }
+        .detail-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        #backBtn { width: 32px; padding: 0; font-size: 18px; line-height: 1; flex: 0 0 auto; }
+        .detail-name { font-size: 15px; font-weight: 600; }
+        .detail-sub { font-size: 11px; color: var(--text-secondary); margin-top: 3px; }
+        .detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; }
+        .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+        .panel-title { display: flex; align-items: baseline; gap: 10px; }
+        .panel-title h2 { font-size: 16px; margin: 0; font-weight: 600; }
+        .range-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+        .metric-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 12px; }
+        .metric-card { border: 1px solid var(--border); border-radius: 12px; padding: 14px; min-height: 128px; display: flex; flex-direction: column; }
+        .metric-label { font-size: 12px; color: var(--text-secondary); }
+        .metric-value { font-size: 26px; font-weight: 600; margin-top: 8px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+        .metric-unit { font-size: 12px; font-weight: 400; color: var(--text-secondary); margin-left: 4px; }
+        .metric-chain { font-size: 11px; margin-top: 6px; color: var(--text-secondary); }
+        .chain { font-weight: 600; margin-left: 4px; }
+        .chain.up { color: var(--ok); }
+        .chain.down { color: var(--danger); }
+        .metric-subs { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; color: var(--text-secondary); margin-top: 8px; }
+        .metric-subs b { color: var(--text); font-size: 12px; margin-left: 3px; font-variant-numeric: tabular-nums; }
+        .spark { width: 100%; height: 34px; margin-top: auto; color: var(--accent); opacity: .75; }
+        .spark-empty { font-size: 11px; color: var(--text-secondary); margin-top: auto; padding-top: 10px; }
+        .chart-box { margin-top: 16px; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+        .chart-box svg { width: 100%; height: 190px; display: block; }
+        .chart-legend { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+        .dist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+        .dist-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+        .dist-card h3 { font-size: 13px; margin: 0 0 10px; font-weight: 600; }
+        .dist-item { display: flex; align-items: center; gap: 8px; font-size: 11px; margin-bottom: 8px; cursor: pointer; border-radius: 6px; }
+        .dist-item:hover { background: #f5f8fc; }
+        .dist-key { flex: 0 0 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+        .dist-bar { flex: 1; height: 7px; background: #f0f2f5; border-radius: 999px; overflow: hidden; }
+        .dist-bar i { display: block; height: 100%; background: linear-gradient(90deg, #66c2ff, var(--accent)); border-radius: 999px; }
+        .dist-val { flex: 0 0 76px; text-align: right; font-variant-numeric: tabular-nums; }
+        .notes { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 20px; margin-bottom: 16px; }
+        .notes summary { cursor: pointer; font-size: 13px; font-weight: 600; padding: 4px 0; }
+        .notes ul { margin: 12px 0 4px; padding-left: 18px; font-size: 12px; color: var(--text-secondary); line-height: 1.9; }
+        .notes b { color: var(--text); font-weight: 600; }
+        .toast {
+            position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(12px);
+            background: #1f2329; color: #fff; font-size: 13px; padding: 9px 16px; border-radius: 8px;
+            opacity: 0; pointer-events: none; transition: .2s; z-index: 99; max-width: 80vw;
+        }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        /* ===== 初始加载态 ===== */
+        .loading-view { text-align: center; padding: 72px 20px; }
+        .loading-spinner {
+            width: 30px; height: 30px; margin: 0 auto 16px; border-radius: 50%;
+            border: 3px solid rgba(0, 153, 255, .18); border-top-color: var(--accent);
+            animation: spin .8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-title { font-size: 14px; font-weight: 600; margin: 0 0 6px; }
+        .qr-actions { display: flex; align-items: center; justify-content: center; gap: 10px; }
+        #qrMsg { display: block; margin-top: 10px; }
+
+        /* ===== Cookie 登录弹窗 ===== */
+        .modal-mask {
+            position: fixed; inset: 0; background: rgba(20, 24, 32, .45); z-index: 100;
+            display: flex; align-items: center; justify-content: center; padding: 16px;
+        }
+        .modal-mask[hidden] { display: none; }
+        .modal {
+            width: min(520px, 100%); background: #fff; border-radius: 12px; padding: 20px;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, .18);
+        }
+        .modal h2 { font-size: 16px; margin: 0 0 8px; }
+        .modal p { line-height: 1.7; margin: 0 0 12px; }
+        .modal textarea { min-height: 110px; }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+        @media (max-width: 600px) {
+            .content { padding: 12px 10px 50px; }
+            .account-switch { display: none; }
+            .metric-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app">
+        <div class="topbar">
+            <div class="brand">
+                <span class="brand-logo" aria-hidden="true">
+                    <svg viewBox="0 0 19 21" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M6.85 9.65a.85.85 0 0 1 .85.85v2a.85.85 0 1 1-1.7 0v-2a.85.85 0 0 1 .85-.85Zm5 0a.85.85 0 0 1 .85.85v2a.85.85 0 1 1-1.7 0v-2a.85.85 0 0 1 .85-.85Z"/>
+                        <path fill-rule="evenodd" d="M10.2 3.81A2 2 0 1 0 8.5 3.81v.88C3.73 5.12 0 9.12 0 14v1.5a4.85 4.85 0 0 0 4.85 4.85h9a4.85 4.85 0 0 0 4.85-4.85V14c0-4.88-3.73-8.88-8.5-9.31v-.88ZM9.35 6.35c-4.22 0-7.65 3.43-7.65 7.65v1.5a3.15 3.15 0 0 0 3.15 3.15h9a3.15 3.15 0 0 0 3.15-3.15V14c0-4.22-3.43-7.65-7.65-7.65Z"/>
+                    </svg>
+                </span>
+                <h1>QQ开放平台</h1>
+            </div>
+            <div class="topbar-actions">
+                <span id="statusText" class="pill bad">检测中…</span>
+                <button id="refreshBtn" class="plain">刷新</button>
+                <button id="logoutBtn" class="plain" hidden>退出登录</button>
+            </div>
+        </div>
+
+        <div class="content">
+            <!-- ========== 视图 0：加载中 ========== -->
+            <div id="loadingView" class="loading-view">
+                <div class="loading-spinner" aria-hidden="true"></div>
+                <p class="loading-title">正在加载 QQ 开放平台数据…</p>
+                <p class="muted">正在检测登录状态，请稍候</p>
+            </div>
+
+            <!-- ========== 视图 1：未登录 / Cookie 过期 ========== -->
+            <div id="loginView" hidden>
+                <div id="expiredHint" class="hint" hidden></div>
+                <div class="section">
+                    <h2>扫码登录 QQ 开放平台</h2>
+                    <p class="muted">用手机 QQ 扫码并确认，选择开发者主体后即可查看该主体下的机器人与运营数据。登录态（Cookie）保存在服务端 data/dashboard/cookie.json。</p>
+                    <div class="qr-wrap">
+                        <div class="qr-actions">
+                            <button id="cookieLoginBtn" class="plain">Cookie 登录</button>
+                            <button id="qrStart" class="act">生成二维码</button>
+                        </div>
+                        <div id="qrMsg" class="muted">未开始</div>
+                        <img id="qrImg" alt="QQ 登录二维码" hidden>
+                    </div>
+                </div>
+                <div id="devChoiceWrap" class="section" hidden>
+                    <h2>选择开发者主体</h2>
+                    <p class="muted">同一个 QQ 可能有多个开发者主体，每个主体下的机器人不同。</p>
+                    <div id="devChoice" class="bots-grid"></div>
+                </div>
+            </div>
+
+            <!-- ========== 视图 2：机器人列表 ========== -->
+            <div id="listView" hidden>
+                <div class="account-card">
+                    <button class="account-trigger" id="accountTrigger" title="点击展开开发者主体列表">
+                        <div class="account-avatar" id="accountAvatar">?</div>
+                        <div class="account-info">
+                            <div class="account-name" id="accountName">-</div>
+                            <div class="account-qq" id="accountQq"></div>
+                        </div>
+                        <div class="account-subject">
+                            <span class="sub-name" id="accountSubjectName">开发者主体</span>
+                            <span class="sub-mail" id="accountSubjectEmail"></span>
+                            <span class="subject-tag" id="accountSubjectTag">个人</span>
+                        </div>
+                        <span class="account-switch">切换主体 ▾</span>
+                    </button>
+                    <div class="dev-panel" id="devPanel" hidden>
+                        <div class="dev-panel-head">
+                            <b>开发者主体</b>
+                            <button id="devRefresh" class="plain">刷新列表</button>
+                        </div>
+                        <p class="muted" style="margin:6px 0 0">选中某个主体后展示其名下的机器人列表，点击机器人进入独立的运营数据页。</p>
+                        <div id="devList" class="dev-list"></div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="page-head">
+                        <div>
+                            <h1 class="page-title">我的机器人</h1>
+                            <p class="page-sub">管理开发者账号名下与你关联的 QQ 机器人账号</p>
+                        </div>
+                        <span id="botCount" class="muted"></span>
+                    </div>
+                    <div id="botList" class="bots-grid"></div>
+                </div>
+            </div>
+
+            <!-- ========== 视图 3：运营数据（独立） ========== -->
+            <div id="dataView" hidden>
+                <div class="detail-head">
+                    <button id="backBtn" class="plain" title="返回机器人列表" aria-label="返回机器人列表">&lt;</button>
+                    <div class="detail-bot">
+                        <div class="detail-avatar" id="detailAvatar"></div>
+                        <div>
+                            <div class="detail-name" id="detailName">-</div>
+                            <div class="detail-sub" id="detailSub"></div>
+                        </div>
+                    </div>
+                    <div class="detail-actions">
+                        <button id="csvBtn" class="plain">下载数据</button>
+                        <button id="jsonBtn" class="plain">导出 JSON</button>
+                        <button id="forceRefreshBtn" class="plain">强制刷新数据</button>
+                    </div>
+                </div>
+
+                <div id="dataHint" class="muted" style="margin-bottom:12px"></div>
+
+                <div class="panel">
+                    <div class="panel-head">
+                        <div class="panel-title">
+                            <h2>核心数据</h2>
+                            <span class="muted" id="coreUpdated">按所选范围汇总</span>
+                        </div>
+                        <div class="range-tabs">
+                            <button class="range-btn active" data-range="7d">最近 7 天</button>
+                            <button class="range-btn" data-range="14d">最近 14 天</button>
+                            <button class="range-btn" data-range="30d">最近 30 天</button>
+                            <button class="range-btn" data-range="month">本月</button>
+                            <button class="range-btn" data-range="all">总览</button>
+                        </div>
+                    </div>
+                    <div id="coreMetrics" class="metric-grid"></div>
+                    <div class="chart-box">
+                        <div class="chart-legend" id="chartLegend"></div>
+                        <div id="coreChart"></div>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-head">
+                        <div class="panel-title">
+                            <h2>用户画像</h2>
+                            <span class="muted" id="profileUpdated">统计日当天的用户与群分布</span>
+                        </div>
+                    </div>
+                    <div id="profileDist" class="dist-grid"></div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-head">
+                        <div class="panel-title">
+                            <h2>互动质量</h2>
+                            <span class="muted">按所选范围取日均</span>
+                        </div>
+                        <div class="range-tabs">
+                            <button class="range-btn active" data-range="7d">最近 7 天</button>
+                            <button class="range-btn" data-range="14d">最近 14 天</button>
+                            <button class="range-btn" data-range="30d">最近 30 天</button>
+                        </div>
+                    </div>
+                    <div id="qualityMetrics" class="metric-grid"></div>
+                </div>
+
+                <div id="dataBox"></div>
+
+                <details class="notes">
+                    <summary>指标口径说明</summary>
+                    <ul>
+                        <li><b>活跃用户数</b>：当日向机器人发送过消息的用户数。</li>
+                        <li><b>活跃群数 / 活跃频道数</b>：当日有用户在群 / 频道内向机器人发送过消息的群 / 频道数。</li>
+                        <li><b>上行消息量</b>：当日用户向机器人发送的消息总量，包含单聊与群聊，不含频道消息。</li>
+                        <li><b>总好友数 / 总群数 / 总频道数</b>：截至统计日，与机器人保持好友关系的用户数 / 机器人所在群数 / 频道数。</li>
+                        <li><b>日环比</b>：指标相较前一日的变化比例。</li>
+                        <li><b>应答成功率</b>：当日获得机器人成功回复的消息 / 用户发送的所有上行消息。</li>
+                        <li><b>首轮应答率</b>：当日获得机器人成功回复的消息 / 用户首次向机器人发送的消息。</li>
+                        <li><b>响应耗时</b>：当日机器人生成回复所需时间的中位数；官方返回单位为毫秒(ms)，页面与 CSV 均已换算为秒。</li>
+                        <li><b>范围口径</b>：流量型指标按所选范围累计，存量型指标取范围最后一天，互动质量取范围日均；日环比始终取最新统计日。</li>
+                        <li><b>人均有效对话轮数</b>：收到下行消息回复的上行消息计 1 轮，对话总轮数 / 活跃用户数。</li>
+                        <li><b>数据范围</b>：官方只提供最近 30 天，且不含当天；本月 / 总览基于本地累计的历史数据计算。</li>
+                    </ul>
+                </details>
+            </div>
+        </div>
+    </div>
+    <div id="toast" class="toast"></div>
+
+    <!-- Cookie 登录弹窗：默认隐藏，点击「Cookie 登录」才显示 -->
+    <div id="cookieModal" class="modal-mask" hidden>
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cookieModalTitle">
+            <h2 id="cookieModalTitle">Cookie 登录</h2>
+            <p class="muted">浏览器登录 https://q.qq.com/qqbot/dashboard/ → F12 → Network，复制任意请求的 Cookie 请求头。点击「确定」后才会校验、保存并登录。</p>
+            <textarea id="cookieInput" spellcheck="false" placeholder="uin=o...; skey=...; p_uin=...; developer_id_lite=..."></textarea>
+            <div id="cookieErr" class="err" hidden></div>
+            <div class="modal-actions">
+                <button id="cookieCancel" class="plain">取消</button>
+                <button id="cookieSave" class="act">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const WEB_BASE = new URLSearchParams(location.search).get("__webBase") || ""
+        const API = WEB_BASE + "/api/qqbot-open"
+        const $ = s => document.querySelector(s)
+        const $$ = s => [...document.querySelectorAll(s)]
+        const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))
+        const fmt = n => (Number(n) || 0).toLocaleString("zh-CN")
+        const dateText = s => {
+            const v = String(s || "")
+            return /^\d{8}$/.test(v) ? `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}` : v
+        }
+        const PALETTES = [
+            ["#ffd6a3", "#ff8a4d"], ["#c2e6ff", "#0099ff"], ["#ffd1e0", "#ff5b8a"],
+            ["#d3f2dc", "#34c759"], ["#e6dcff", "#7d5cff"],
+        ]
+        const CHART_METRICS = [
+            { key: "activeUsers", label: "活跃用户数" },
+            { key: "messages", label: "上行消息量" },
+            { key: "activeGroups", label: "活跃群数" },
+            { key: "newUsers", label: "新增用户" },
+            { key: "replyCount", label: "回复数" },
+        ]
+
+        const state = {
+            loggedIn: false, account: null, developers: [], developer: null, bots: [],
+            view: "login", bot: null, appid: "", range: "7d", chartMetric: "activeUsers",
+            report: null, qrId: "", qrTimer: null, qrStarted: 0,
+        }
+
+        let toastTimer = null
+        function toast(msg) {
+            const el = $("#toast")
+            el.textContent = msg
+            el.classList.add("show")
+            clearTimeout(toastTimer)
+            toastTimer = setTimeout(() => el.classList.remove("show"), 2600)
+        }
+
+        async function call(path, opts = {}) {
+            const r = await fetch(API + path, opts)
+            let d
+            try { d = await r.json() } catch { throw new Error("接口返回异常（非 JSON）") }
+            if (d.expired) { onExpired(d.error); return null }
+            if (!r.ok || d.ok === false) throw new Error(d.error || `请求失败（${r.status}）`)
+            return d
+        }
+        const jsonPost = (path, body) => call(path, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+        })
+
+        function stopQr() {
+            if (state.qrTimer) { clearInterval(state.qrTimer); state.qrTimer = null }
+        }
+
+        /** 四个视图互斥：loading / login / list / data */
+        function showView(v) {
+            state.view = v
+            $("#loadingView").hidden = v !== "loading"
+            $("#loginView").hidden = v !== "login"
+            $("#listView").hidden = v !== "list"
+            $("#dataView").hidden = v !== "data"
+            $("#logoutBtn").hidden = v !== "list" && v !== "data"
+            window.scrollTo({ top: 0, behavior: "smooth" })
+        }
+
+        function onExpired(msg) {
+            stopQr()
+            state.loggedIn = false
+            state.account = null
+            state.appid = ""
+            state.bot = null
+            state.report = null
+            showLogin(msg ? `登录态已失效，已自动删除过期 Cookie（${msg}），请重新扫码登录。` : "登录态已失效，已自动删除过期 Cookie，请重新扫码登录。")
+        }
+
+        function showLogin(hint) {
+            stopQr()
+            $("#cookieModal").hidden = true
+            showView("login")
+            $("#devChoiceWrap").hidden = true
+            $("#qrImg").hidden = true
+            $("#statusText").textContent = "未登录"
+            $("#statusText").className = "pill bad"
+            $("#expiredHint").hidden = !hint
+            $("#expiredHint").textContent = hint || ""
+        }
+
+        function showMain(s) {
+            showView("list")
+            const who = s.developer?.name || s.account?.subjectName || ""
+            $("#statusText").textContent = "已登录" + (who ? ` · ${who}` : "")
+            $("#statusText").className = "pill ok"
+            $("#expiredHint").hidden = true
+            renderAccount()
+            renderDevelopers()
+        }
+
+        async function init() {
+            showView("loading")
+            let s
+            try {
+                s = await call("/status")
+            } catch (e) {
+                showLogin(`登录态检测失败：${e.message}，请检查网络后点击「刷新」重试。`)
+                return
+            }
+            if (!s) return
+            if (!s.loggedIn) {
+                showLogin(s.expired ? "Cookie 已过期，已自动清除，请重新扫码登录。" : "")
+                return
+            }
+            state.loggedIn = true
+            state.account = s.account || null
+            state.developers = s.developers || []
+            state.developer = s.developer || null
+            showMain(s)
+            renderBots(s.bots || [])
+        }
+
+        // ---------- 账号卡 / 开发者主体 ----------
+        function renderAccount() {
+            const a = state.account || {}
+            const dev = state.developer || {}
+            const initial = esc((a.name || "?").charAt(0))
+            $("#accountAvatar").innerHTML = a.avatar
+                ? `${initial}<img src="${esc(a.avatar)}" alt="" onerror="this.style.display='none'">`
+                : initial
+            $("#accountName").textContent = a.name || "已登录"
+            $("#accountQq").textContent = a.qq ? `QQ号：${a.qq}` : ""
+            $("#accountSubjectName").textContent = a.subjectName || dev.name || "开发者主体"
+            $("#accountSubjectEmail").textContent = a.subjectEmail || dev.mail || ""
+            const group = dev.group || ""
+            $("#accountSubjectTag").textContent = /企业|公司/.test(group) ? "企业" : (/个人/.test(group) ? "个人" : "主体")
+        }
+
+        function renderDevelopers() {
+            const box = $("#devList")
+            if (!state.developers.length) {
+                box.innerHTML = "<div class='muted'>该 QQ 名下没有开发者主体，可点「刷新列表」重试</div>"
+                return
+            }
+            const currentId = state.account?.developerId || state.developer?.id
+            box.innerHTML = state.developers.map(d => `
+                <button class="dev-chip ${String(d.id) === String(currentId) ? "active" : ""}" data-id="${esc(d.id)}">
+                    <span class="dev-name">${esc(d.name || d.id)}</span>
+                    <span class="dev-sub">${esc(d.group || "开发者主体")} · ${esc(d.mail || d.id)}</span>
+                    ${String(d.id) === String(currentId) ? "<span class='dev-badge'>当前主体</span>" : ""}
+                </button>`).join("")
+            box.querySelectorAll("[data-id]").forEach(el => el.onclick = () => switchDev(el.dataset.id))
+        }
+
+        $("#accountTrigger").onclick = () => { $("#devPanel").hidden = !$("#devPanel").hidden }
+
+        async function switchDev(id) {
+            const currentId = state.account?.developerId || state.developer?.id
+            if (String(id) === String(currentId)) { $("#devPanel").hidden = true; return }
+            toast("正在切换开发者主体…")
+            try {
+                const d = await jsonPost("/switch-developer", { developerId: id })
+                if (!d) return
+                state.account = d.account || null
+                state.developer = d.developer || state.developers.find(x => String(x.id) === String(id)) || null
+                if (d.developers?.length) state.developers = d.developers
+                state.appid = ""
+                state.bot = null
+                state.report = null
+                $("#devPanel").hidden = true
+                renderAccount()
+                renderDevelopers()
+                renderBots(d.bots || [])
+                $("#statusText").textContent = "已登录 · " + (state.developer?.name || id)
+                toast("已切换到「" + (state.developer?.name || id) + "」")
+            } catch (e) { toast(e.message) }
+        }
+
+        // ---------- 机器人列表 ----------
+        function botStatus(b) {
+            if (b.banned) return { cls: "danger", text: "已封禁", dot: "danger" }
+            if (b.revoking) return { cls: "", text: "注销中", dot: "warn" }
+            if (b.online) return { cls: "", text: "在线", dot: "on" }
+            return { cls: "", text: "离线", dot: "" }
+        }
+
+        function renderBots(bots) {
+            state.bots = bots || []
+            $("#botCount").textContent = `${state.bots.length} 个机器人`
+            if (!state.bots.length) {
+                $("#botList").innerHTML = "<div class='empty'>该开发者主体下没有机器人<br><span class='muted'>可点右上角「刷新」重试，或切换其它开发者主体</span></div>"
+                return
+            }
+            $("#botList").innerHTML = state.bots.map((b, i) => {
+                const [c1, c2] = PALETTES[i % PALETTES.length]
+                const st = botStatus(b)
+                return `<div class="bot-card ${String(b.appid) === String(state.appid) ? "active" : ""} ${b.banned ? "banned" : ""}" data-appid="${esc(b.appid)}">
+                    <div class="bot-head">
+                        <div class="bot-avatar" style="background: linear-gradient(135deg, ${c1}, ${c2})">
+                            ${b.avatar ? `<img src="${esc(b.avatar)}" alt="" onerror="this.remove()">` : esc((b.name || "B").charAt(0))}
+                        </div>
+                        <div class="bot-info">
+                            <div class="bot-name-row">
+                                <span class="bot-name">${esc(b.name || b.appid)}</span>
+                                ${Number(b.role) === 1 ? '<span class="role-tag">管理员</span>' : ""}
+                            </div>
+                            <div class="bot-status">
+                                <span class="status-dot ${st.dot}"></span>
+                                <span class="bot-status-text ${st.cls}">${st.text}</span>
+                            </div>
+                        </div>
+                        <span class="bot-action">›</span>
+                    </div>
+                    <div class="bot-foot">
+                        <div class="bot-stats">
+                            <span>累计进群 <b>${fmt(b.groups)}</b></span>
+                            <span>累计用户 <b>${fmt(b.friends)}</b></span>
+                        </div>
+                        <span class="bot-appid">${esc(b.appid)}</span>
+                    </div>
+                </div>`
+            }).join("")
+            $("#botList").querySelectorAll("[data-appid]").forEach(el => el.onclick = () => {
+                const bot = state.bots.find(b => String(b.appid) === el.dataset.appid)
+                if (bot) selectBot(bot)
+            })
+        }
+
+        /** 点击机器人 → 进入独立的运营数据视图 */
+        async function selectBot(bot) {
+            state.bot = bot
+            state.appid = String(bot.appid)
+            state.report = null
+            const idx = Math.max(0, state.bots.findIndex(b => String(b.appid) === String(bot.appid)))
+            const [c1, c2] = PALETTES[idx % PALETTES.length]
+            const avatarEl = $("#detailAvatar")
+            avatarEl.style.background = `linear-gradient(135deg, ${c1}, ${c2})`
+            avatarEl.innerHTML = bot.avatar
+                ? `<img src="${esc(bot.avatar)}" alt="" onerror="this.remove()">`
+                : esc((bot.name || "B").charAt(0))
+            $("#detailName").textContent = bot.name || bot.appid
+            $("#detailSub").textContent = `AppID ${bot.appid}${bot.uin ? ` · ${bot.uin}` : ""} · ${botStatus(bot).text}`
+            $("#coreMetrics").innerHTML = ""
+            $("#qualityMetrics").innerHTML = ""
+            $("#profileDist").innerHTML = ""
+            $("#coreChart").innerHTML = ""
+            $("#dataBox").innerHTML = ""
+            showView("data")
+            await loadReport()
+        }
+
+        // ---------- 运营数据 ----------
+        function setRange(r) {
+            state.range = r
+            $$("[data-range]").forEach(b => b.classList.toggle("active", b.dataset.range === r))
+            if (state.appid) loadReport()
+        }
+
+        async function loadReport() {
+            if (!state.appid) return
+            $("#coreMetrics").innerHTML = '<div class="loading">正在加载运营数据…</div>'
+            const q = new URLSearchParams({ appid: state.appid, range: state.range })
+            try {
+                const d = await call("/datareport?" + q.toString())
+                if (!d) return
+                state.report = d
+                renderReport(d)
+            } catch (e) {
+                $("#coreMetrics").innerHTML = `<div class="err">${esc(e.message)}</div>`
+                $("#dataBox").innerHTML = `<div class="err">${esc(e.message)}</div>`
+            }
+        }
+
+        const chainNum = v => {
+            const n = Number(v || 0)
+            return Math.abs(n) <= 1 ? n * 100 : n
+        }
+        const chainText = v => {
+            const p = chainNum(v)
+            return `${p > 0 ? "+" : ""}${p.toFixed(1)}%`
+        }
+        const chainCls = v => chainNum(v) > 0 ? "up" : (chainNum(v) < 0 ? "down" : "")
+
+        function sparkSvg(values) {
+            const vals = (values || []).map(Number)
+            if (vals.length < 2) return '<div class="spark-empty">暂无数据</div>'
+            const max = Math.max(...vals, 1)
+            const min = Math.min(...vals, 0)
+            const span = max - min || 1
+            const pts = vals.map((v, i) =>
+                `${(i / (vals.length - 1) * 100).toFixed(1)},${(28 - (v - min) / span * 24).toFixed(1)}`
+            ).join(" ")
+            return `<svg class="spark" viewBox="0 0 100 32" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`
+        }
+
+        function metricCard({ label, value, unit = "", chain, subs = [], series = [] }) {
+            const chainHtml = chain === undefined ? "" :
+                `<div class="metric-chain">日环比 <span class="chain ${chainCls(chain)}">${chainText(chain)}</span></div>`
+            const subsHtml = subs.length
+                ? `<div class="metric-subs">${subs.map(([k, v]) => `<span>${esc(k)} <b>${esc(v)}</b></span>`).join("")}</div>`
+                : ""
+            return `<div class="metric-card">
+                <div class="metric-label">${esc(label)}</div>
+                <div class="metric-value">${esc(value)}${unit ? `<span class="metric-unit">${esc(unit)}</span>` : ""}</div>
+                ${chainHtml}${subsHtml}${sparkSvg(series)}
+            </div>`
+        }
+
+        function trendSvg(rows, key) {
+            const vals = rows.map(r => Number(r[key] || 0))
+            if (!vals.length) return '<div class="loading">暂无趋势数据</div>'
+            const W = 760, H = 190, padL = 42, padR = 12, padT = 12, padB = 26
+            const max = Math.max(...vals, 1)
+            const x = i => padL + (vals.length === 1 ? 0 : i / (vals.length - 1) * (W - padL - padR))
+            const y = v => H - padB - v / max * (H - padT - padB)
+            const pts = vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ")
+            const area = `${padL},${H - padB} ${pts} ${x(vals.length - 1).toFixed(1)},${H - padB}`
+            const grid = [0, .25, .5, .75, 1].map(t => {
+                const gy = H - padB - t * (H - padT - padB)
+                return `<line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="#eef0f3" stroke-width="1"/><text x="${padL - 6}" y="${gy + 3}" text-anchor="end" font-size="10" fill="#8a8f99">${Math.round(max * t)}</text>`
+            }).join("")
+            const step = Math.max(1, Math.ceil(rows.length / 8))
+            const labels = rows.map((r, i) => i % step === 0 || i === rows.length - 1
+                ? `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#8a8f99">${esc(String(r.date).slice(4))}</text>`
+                : "").join("")
+            const dots = vals.map((v, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.5" fill="#0099ff"><title>${esc(dateText(rows[i].date))}：${fmt(v)}</title></circle>`).join("")
+            return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+                ${grid}<polygon points="${area}" fill="rgba(0,153,255,.10)"/>
+                <polyline points="${pts}" fill="none" stroke="#0099ff" stroke-width="2" stroke-linejoin="round"/>
+                ${dots}${labels}</svg>`
+        }
+
+        function renderChart(rows) {
+            $("#chartLegend").innerHTML = CHART_METRICS.map(m =>
+                `<button class="range-btn ${state.chartMetric === m.key ? "active" : ""}" data-metric="${m.key}">${esc(m.label)}</button>`
+            ).join("")
+            $$("[data-metric]").forEach(b => b.onclick = () => {
+                state.chartMetric = b.dataset.metric
+                renderChart(rows)
+            })
+            $("#coreChart").innerHTML = trendSvg(rows, state.chartMetric)
+        }
+
+        /** 官方画像 type 为英文键，统一翻译成中文分组标题 */
+        const DIST_TITLES = {
+            gender: "性别分布", age: "年龄分布", region: "地域分布", province: "地域分布", city: "地域分布",
+            active_user: "活跃用户分布", active: "活跃用户分布",
+            category: "群类型分布", group_type: "群类型分布", group_category: "群类型分布",
+            scale: "群规模分布", group_scale: "群规模分布",
+            command: "热门指令", hot_command: "热门指令",
+        }
+        const distTitle = (type, fallback) => {
+            const t = String(type || "").trim()
+            if (!t) return fallback
+            return DIST_TITLES[t.toLowerCase()] || (/[^\x00-\x7F]/.test(t) ? t : fallback)
+        }
+
+        function distCard(title, items) {
+            if (!items?.length) return ""
+            // ratio 为 0~1 小数；若整组已是百分数则不重复换算
+            const raw = items.map(i => Number(i.ratio) || 0)
+            const scale = raw.length && raw.every(v => v <= 1) ? 100 : 1
+            const pct = v => (Number(v) || 0) * scale
+            const maxPct = Math.max(...raw.map(pct), 1)
+            return `<div class="dist-card"><h3>${esc(title)}</h3>${items.slice(0, 8).map(i => {
+                const ratio = pct(i.ratio)
+                const width = Math.max(2, ratio / maxPct * 100)
+                const count = fmt(i.count)
+                return `<div class="dist-item" data-key="${esc(i.key || "-")}" data-count="${esc(count)}" title="${esc(i.key || "-")}：实际数量 ${esc(count)}（${ratio.toFixed(1)}%）">
+                    <span class="dist-key" title="${esc(i.key)}">${esc(i.key || "-")}</span>
+                    <span class="dist-bar"><i style="width:${width.toFixed(1)}%"></i></span>
+                    <span class="dist-val">${ratio.toFixed(1)}%</span>
+                </div>`
+            }).join("")}</div>`
+        }
+
+        /** 官方 avg_response_time 单位是毫秒(ms)，页面统一换算成秒展示 */
+        const respSec = v => Number(v || 0) / 1000
+
+        function renderReport(d) {
+            const rows = d.daily || []
+            const first = rows[0] || {}
+            const last = rows[rows.length - 1] || {}
+            const series = key => rows.map(r => Number(r[key] || 0))
+            const total = key => series(key).reduce((n, v) => n + v, 0)
+            const avg = key => rows.length ? total(key) / rows.length : 0
+            const delta = key => (Number(last[key]) || 0) - (Number(first[key]) || 0)
+            const signed = n => `${n > 0 ? "+" : ""}${fmt(n)}`
+            const dayAvg = key => fmt(Math.round(avg(key)))
+
+            // 核心数据：流量型按范围累计，存量型取范围最后一天，日环比取最新统计日
+            $("#coreUpdated").textContent = last.date
+                ? `更新于 ${dateText(last.date)} · 共 ${rows.length} 天 · 按范围汇总，日环比取最新日`
+                : "按所选范围汇总"
+            $("#coreMetrics").innerHTML = [
+                metricCard({
+                    label: "活跃用户数", value: fmt(total("activeUsers")), chain: last.activeUsersChain,
+                    subs: [["日均", dayAvg("activeUsers")], ["首末变化", signed(delta("activeUsers"))]],
+                    series: series("activeUsers"),
+                }),
+                metricCard({
+                    label: "活跃群数", value: fmt(last.activeGroups), chain: last.activeGroupsChain,
+                    subs: [["日均", dayAvg("activeGroups")], ["首末变化", signed(delta("activeGroups"))]],
+                    series: series("activeGroups"),
+                }),
+                metricCard({
+                    label: "活跃频道数", value: fmt(last.activeGuilds), chain: last.activeGuildsChain,
+                    subs: [["日均", dayAvg("activeGuilds")], ["首末变化", signed(delta("activeGuilds"))]],
+                    series: series("activeGuilds"),
+                }),
+                metricCard({
+                    label: "上行消息量", value: fmt(total("messages")), chain: last.messagesChain,
+                    subs: [["单聊", fmt(total("c2c"))], ["群聊", fmt(total("group"))], ["日均", dayAvg("messages")]],
+                    series: series("messages"),
+                }),
+                metricCard({
+                    label: "总好友数", value: fmt(last.friends), chain: last.friendsChain,
+                    subs: [["新增", fmt(total("friendsAdd"))], ["移除", fmt(total("friendsRemove"))], ["净增", signed(total("friendsAdd") - total("friendsRemove"))]],
+                    series: series("friends"),
+                }),
+                metricCard({
+                    label: "总群数", value: fmt(last.groups), chain: last.groupsChain,
+                    subs: [["新增", fmt(total("groupsAdd"))], ["移除", fmt(total("groupsRemove"))], ["净增", signed(total("groupsAdd") - total("groupsRemove"))]],
+                    series: series("groups"),
+                }),
+                metricCard({
+                    label: "总频道数", value: fmt(last.guilds), chain: last.guildsChain,
+                    subs: [["新增", fmt(total("guildsAdd"))], ["移除", fmt(total("guildsRemove"))], ["净增", signed(total("guildsAdd") - total("guildsRemove"))]],
+                    series: series("guilds"),
+                }),
+            ].join("")
+            renderChart(rows)
+
+            // 用户画像：按 type 分组（性别 / 年龄 / 地域 / 活跃用户 / 群规模 / 群类型 / 热门指令）
+            const groups = new Map()
+            const push = (title, list) => {
+                for (const i of list || []) {
+                    const key = distTitle(i.type, title)
+                    if (!groups.has(key)) groups.set(key, [])
+                    groups.get(key).push(i)
+                }
+            }
+            push("用户画像", d.profile)
+            push("群分布", d.groupDist)
+            push("热门指令", d.hotCommands)
+            $("#profileUpdated").textContent = last.date
+                ? `更新于 ${dateText(last.date)} · 悬停或点击查看实际数量`
+                : "统计日当天的用户与群分布"
+            $("#profileDist").innerHTML = groups.size
+                ? [...groups].map(([title, items]) => distCard(title, items)).join("")
+                : '<div class="muted">暂无画像数据</div>'
+            $$("#profileDist .dist-item").forEach(el => el.onclick = () =>
+                toast(`${el.dataset.key}：实际数量 ${el.dataset.count}`))
+
+            // 互动质量：官方 4 项，均取所选范围的日均值
+            const rate = v => `${(Number(v || 0) * 100).toFixed(1)}`
+            $("#qualityMetrics").innerHTML = [
+                metricCard({ label: "应答成功率", value: rate(avg("replyRate")), unit: "%", chain: last.replyRateChain, series: series("replyRate").map(v => v * 100) }),
+                metricCard({ label: "首轮应答率", value: rate(avg("firstReplyRate")), unit: "%", chain: last.firstReplyRateChain, series: series("firstReplyRate").map(v => v * 100) }),
+                metricCard({ label: "响应耗时", value: respSec(avg("avgResponse")).toFixed(2), unit: "秒", chain: last.avgResponseChain, series: series("avgResponse").map(respSec) }),
+                metricCard({ label: "人均有效对话轮数", value: avg("avgRounds").toFixed(1), unit: "轮", chain: last.avgRoundsChain, series: series("avgRounds") }),
+            ].join("")
+
+            const hints = [
+                rows.length ? `统计 ${rows.length} 天` : "该范围暂无数据",
+                d.lastRefresh
+                    ? `数据刷新于 ${dateText(d.lastRefresh)}${d.fromApi ? "（本次从接口获取）" : "（本次读本地）"}`
+                    : "尚无数据刷新记录",
+                d.history?.from ? `本地历史 ${dateText(d.history.from)} ~ ${dateText(d.history.to)}（${d.history.days} 天）` : "",
+                d.apiError ? `接口提示：${d.apiError}` : "",
+                d.stale ? "数据可能不是最新（官方不提供当天数据）" : "",
+            ].filter(Boolean).join(" · ")
+            $("#dataHint").textContent = hints
+        }
+
+        // ---------- 导出 ----------
+        function downloadFile(content, name, type) {
+            const blob = new Blob([content], { type })
+            const url = URL.createObjectURL(blob)
+            const a = document.createElement("a")
+            a.href = url
+            a.download = name
+            a.click()
+            setTimeout(() => URL.revokeObjectURL(url), 1000)
+        }
+
+        $("#csvBtn").onclick = () => {
+            const d = state.report
+            if (!d?.daily?.length) return toast("暂无数据")
+            const cols = [
+                ["date", "日期"], ["activeUsers", "活跃用户数"], ["activeGroups", "活跃群数"],
+                ["activeGuilds", "活跃频道数"], ["messages", "上行消息量"], ["c2c", "单聊"], ["group", "群聊"],
+                ["newUsers", "新增用户"], ["returningUsers", "回流用户"], ["replyCount", "回复数"],
+                ["replyRate", "应答成功率"], ["firstReplyRate", "首轮应答率"],
+                ["avgResponse", "响应耗时(秒)", v => respSec(v).toFixed(2)],
+                ["avgRounds", "人均有效对话轮数"], ["friends", "总好友数"], ["groups", "总群数"], ["guilds", "总频道数"],
+            ]
+            const lines = [cols.map(c => c[1]).join(",")]
+            for (const r of d.daily) {
+                lines.push(cols.map(c => {
+                    const raw = c[2] ? c[2](r[c[0]]) : (dateText(r[c[0]]) ?? "")
+                    return `"${String(raw).replace(/"/g, '""')}"`
+                }).join(","))
+            }
+            downloadFile("\ufeff" + lines.join("\r\n"), `datareport_${state.appid}_${state.range}.csv`, "text/csv;charset=utf-8")
+        }
+
+        $("#jsonBtn").onclick = () => {
+            if (!state.report) return toast("暂无运营数据")
+            downloadFile(JSON.stringify(state.report, null, 2), `datareport_${state.appid}_${state.range}.json`, "application/json")
+        }
+
+        /** 强制从开放平台拉取一次并落盘，然后直接用返回结果渲染 */
+        $("#forceRefreshBtn").onclick = async () => {
+            if (!state.appid) return toast("请先选择机器人")
+            const btn = $("#forceRefreshBtn")
+            btn.disabled = true
+            btn.textContent = "刷新中…"
+            try {
+                const q = new URLSearchParams({ appid: state.appid, range: state.range })
+                const d = await call("/datareport/refresh?" + q.toString(), { method: "POST" })
+                if (!d) return
+                state.report = d
+                renderReport(d)
+                toast("已从开放平台重新获取并保存数据")
+            } catch (e) {
+                toast(e.message)
+            } finally {
+                btn.disabled = false
+                btn.textContent = "强制刷新数据"
+            }
+        }
+
+        // ---------- 扫码登录 ----------
+        $("#qrStart").onclick = async () => {
+            try {
+                stopQr()
+                $("#qrMsg").textContent = "正在生成二维码…"
+                const d = await call("/qr", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+                if (!d) return
+                state.qrId = d.id
+                state.qrStarted = Date.now()
+                $("#qrImg").src = d.image
+                $("#qrImg").hidden = false
+                $("#qrMsg").textContent = "请用手机 QQ 扫码并在手机上确认"
+                $("#devChoiceWrap").hidden = true
+                state.qrTimer = setInterval(pollQr, 2000)
+                pollQr()
+            } catch (e) { $("#qrMsg").textContent = e.message }
+        }
+
+        async function pollQr() {
+            if (!state.qrId) return
+            if (Date.now() - state.qrStarted > 125000) {
+                stopQr(); $("#qrMsg").textContent = "二维码已失效，请重新获取"; return
+            }
+            try {
+                const s = await call("/qr/status?id=" + encodeURIComponent(state.qrId))
+                if (!s) return
+                $("#qrMsg").textContent = s.message || s.status
+                if (s.status === "developers") {
+                    stopQr()
+                    $("#qrImg").hidden = true
+                    renderDevChoice(s.developers || [])
+                }
+                if (s.status === "success") {
+                    stopQr(); $("#qrImg").hidden = true
+                    toast("登录成功，Cookie 已保存")
+                    init()
+                }
+                if (s.status === "expired" || s.status === "error") stopQr()
+            } catch (e) { stopQr(); $("#qrMsg").textContent = e.message }
+        }
+
+        function renderDevChoice(devs) {
+            $("#devChoiceWrap").hidden = false
+            $("#devChoice").innerHTML = devs.length ? devs.map(d => `
+                <div class="bot-card" data-id="${esc(d.id)}">
+                    <div style="font-size:11px;color:var(--text-secondary)">${esc(d.group || "开发者主体")}</div>
+                    <div style="font-size:17px;font-weight:600;margin:6px 0">${esc(d.name || d.id)}</div>
+                    <div class="muted">${esc(d.mail || d.id)}</div>
+                    <button class="act" style="margin-top:12px;width:100%">选择此主体</button>
+                </div>`).join("") : "<div class='empty'>没有可用的开发者主体</div>"
+            $("#devChoice").querySelectorAll("[data-id]").forEach(el => el.onclick = async () => {
+                el.style.opacity = ".5"
+                try {
+                    const d = await jsonPost("/select-developer", { id: state.qrId, developerId: el.dataset.id })
+                    if (!d) return
+                    $("#devChoiceWrap").hidden = true
+                    toast("登录成功，Cookie 已保存")
+                    await init()
+                } catch (e) { toast(e.message); el.style.opacity = "1" }
+            })
+        }
+
+        // ---------- 其他操作 ----------
+        $("#backBtn").onclick = () => { showView("list"); renderBots(state.bots) }
+
+        // ---------- Cookie 登录弹窗 ----------
+        const cookieModal = $("#cookieModal")
+        const showCookieError = msg => {
+            $("#cookieErr").textContent = msg
+            $("#cookieErr").hidden = false
+        }
+        const openCookieModal = () => {
+            $("#cookieErr").hidden = true
+            $("#cookieErr").textContent = ""
+            $("#cookieInput").value = ""
+            cookieModal.hidden = false
+            $("#cookieInput").focus()
+        }
+        const closeCookieModal = () => { cookieModal.hidden = true }
+
+        $("#cookieLoginBtn").onclick = openCookieModal
+        $("#cookieCancel").onclick = closeCookieModal
+        cookieModal.onclick = e => { if (e.target === cookieModal) closeCookieModal() }
+        document.addEventListener("keydown", e => {
+            if (e.key === "Escape" && !cookieModal.hidden) closeCookieModal()
+        })
+
+        $("#cookieSave").onclick = async () => {
+            const v = $("#cookieInput").value.trim()
+            if (!v) return showCookieError("请先粘贴 Cookie")
+            const btn = $("#cookieSave")
+            $("#cookieErr").hidden = true
+            btn.disabled = true
+            btn.textContent = "校验中…"
+            try {
+                const d = await jsonPost("/cookie", { cookie: v })
+                if (!d) { closeCookieModal(); return }
+                closeCookieModal()
+                toast("Cookie 校验通过并已保存，正在登录…")
+                await init()
+            } catch (e) {
+                showCookieError(e.message)
+            } finally {
+                btn.disabled = false
+                btn.textContent = "确定"
+            }
+        }
+
+        $("#devRefresh").onclick = async () => {
+            try {
+                const d = await call("/developers?refresh=1")
+                if (!d) return
+                state.developers = d.developers || []
+                state.developer = d.developer || state.developer
+                if (d.account) state.account = d.account
+                renderAccount()
+                renderDevelopers()
+                toast(d.warning ? "主体列表未刷新：" + d.warning : "已刷新开发者主体列表")
+            } catch (e) { toast(e.message) }
+        }
+
+        $("#logoutBtn").onclick = async () => {
+            if (!confirm("确认清除已保存的 QQ 开放平台 Cookie？")) return
+            try {
+                await jsonPost("/logout", {})
+                showLogin("")
+                toast("已退出登录")
+            } catch (e) { toast(e.message) }
+        }
+
+        $("#refreshBtn").onclick = async () => {
+            if (state.view === "data" && state.appid) await loadReport()
+            else await init()
+        }
+
+        $$("[data-range]").forEach(btn => btn.onclick = () => setRange(btn.dataset.range))
+
+        init()
+    </script>
+</body>
+
+</html>
