@@ -520,6 +520,17 @@ export class feedback extends plugin {
 
 </details>
 
+<details><summary>频道帖子事件订阅</summary>
+
+- 如果需要订阅频道帖子事件，可打开`Yunzai/config/QQBot.yaml`中将`token`中对应bot的`forum`设置为`true`
+- 当前可接收帖子事件包括`创建帖子`、`更新帖子`、`删除帖子`、`创建评论`、`删除评论`、`创建回复`、`删除回复`
+- 帖子相关事件详情可自行通过`e.thread_info`获取
+- 评论相关事件详情可自行通过`e.post_info`获取
+- 回复相关事件详情可自行通过`e.reply_info`获取
+- 目前仅能接收到文本内容，图片、表情、语音等拿到事件详情中皆为空对象
+
+</details>
+
 ## 其他
 
 - 当前可以配合[🔗qqbot-web-adapter插件](https://gitee.com/wind-trace-typ/QQBot-Web-Adapter)直接在网页端进行编辑设置以及添加新bot,具体参考下图

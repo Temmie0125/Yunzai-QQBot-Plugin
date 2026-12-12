@@ -55,6 +55,9 @@ export const connectMethods = {
             ],
         }
 
+        if (bot.forum)
+            opts.intents.push("FORUMS_EVENTS")
+
         if (bot.group)
             opts.intents.push("GROUP_AT_MESSAGE_CREATE", "C2C_MESSAGE_CREATE", "GROUP_MEMBER")
 

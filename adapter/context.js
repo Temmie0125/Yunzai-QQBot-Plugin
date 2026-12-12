@@ -58,7 +58,7 @@ export const { config, configSave } = await makeConfig("QQBot", {
 
 // ===== 旧配置自动迁移 =====
 // 1) token：旧格式为 "QQ:appid:token:secret:isPrivate:isGroup" 字符串数组，
-//    新版改为对象数组 { QQ, appid, secret, private, group, webhook? }
+//    新版改为对象数组 { QQ, appid, secret, private, group, webhook?, forum? }
 // 2) markdown.template 子键迁移到顶层 template，与 markdown 同级
 {
     let dirty = false
@@ -73,6 +73,7 @@ export const { config, configSave } = await makeConfig("QQBot", {
                 appid,
                 secret,
                 webhook,
+                forum: false
             }
             // 仅非 webhook 模式保留群事件与频道私域权限字段
             if (!webhook) {

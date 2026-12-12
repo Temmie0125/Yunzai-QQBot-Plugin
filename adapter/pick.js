@@ -669,7 +669,7 @@ export const pickMethods = {
             unionid: event.sender.union_openid || "",
             openid: event.sender.user_id
         }
-        Bot.makeLog("info", `频道私聊消息：[${data.sender.nickname}(${data.user_id})] ${data.raw_message}`, data.self_id)
+        Bot.makeLog("info", `频道私聊消息：[GUser:${data.sender.nickname}(${data.user_id})] ${data.raw_message}`, data.self_id)
 
         data.platform = "guild-private"
 
@@ -701,7 +701,7 @@ export const pickMethods = {
 
         data.platform = "guild-channel"
 
-        Bot.makeLog("info", `频道消息：[${data.group_id}, ${data.sender.nickname}(${data.user_id})] ${data.raw_message}`, data.self_id)
+        Bot.makeLog("info", `频道消息：[Guild:(${data.group_id}),GUser:${data.sender.nickname}(${data.user_id})] ${data.raw_message}`, data.self_id)
         data.reply = msg => this.sendGuildMsg({
             ...data,
             guild_id: event.guild_id,

@@ -368,7 +368,7 @@ export const messageMethods = {
                 break
             }
             default:{
-                logger.warn(`未知事件类型：type:${event.type}`)
+                Bot.makeLog("warn", `未知事件类型：type:${event.type}`, data.self_id)
                 return
             }
         }
@@ -392,7 +392,406 @@ export const messageMethods = {
         }
     },
 
+    async makeFriendNotice(data, event) {
+        data.platform = "QQ-private-notice"
+        if (data.sub_type === "decrease")
+            data.sender.is_friend = false
+        else
+            data.sender.is_friend = true
+        data.reply = msg => this.sendFriendMsg({
+            ...data, user_id: event.user_id,
+        }, msg, { event_id: data.event_id })
+        this.setFriendMap(data)
+        let userLogText = `[U:${data.nickname || ""}(${data.user_id})]`
+        switch (data.sub_type){
+            case "increase": {
+                data.scene_type = event.scene_type
+                data.scene = event.scene
+                data.callback = event.scene_param
+                Bot.makeLog("info", `好友新增${userLogText},${data.scene_type[data.scene] || '未知来源'}`, data.self_id)
+                break
+            }
+            case "decrease": {
+                Bot.makeLog("info", `好友减少${userLogText}`, data.self_id)
+                break
+            }
+            case "receive_open":{
+                Bot.makeLog("info", `好友${userLogText}开启主动消息接收`, data.self_id)
+                break
+            }
+            case "receive_close":{
+                Bot.makeLog("info", `好友${userLogText}关闭主动消息接收`, data.self_id)
+                break
+            }
+            default:{
+                Bot.makeLog("warn", `未知好友事件类型：sub_type:${data.sub_type}`, data.self_id)
+                break
+            }
+        }
+    },
+
+    async makeGroupNotice(data, event) {
+        data.platform = "QQ-group-notice"
+        let group_data = await data.bot.pickGroup(event.group_id).getInfo()
+        Object.assign(data,{
+            group_id: data.bot.addPerfix(event.group_id),
+            get group_name(){
+                return this.group_data.group_name || ''
+            },
+            get group_openid(){
+                return event.group_id || this.group_data.group_openid
+            },
+            get group_unionid(){
+                return event.group_unionid || this.group_data.group_unionid
+            },
+            group_data: {
+                ...group_data,
+                group_unionid: event.group_unionid || group_data.union_group_openid,
+                group_openid: event.group_id,
+                in_group: data.sub_type === "del" ? false : true
+            }
+        })
+        
+        try{
+            await this.setGroupMap(data)
+        }catch(e){
+            logger.warn('群信息记录失败')
+        }
+
+        data.reply = msg => this.sendGroupMsg({
+            ...data, group_id: event.group_id,
+        }, msg, { event_id: data.event_id })
+
+        let groupLogText = `[G:${data.group_name || ''}(${data.group_id})]`
+        
+        let userLogText = `[U:${data.nickname || ""}(${data.user_id})]`
+
+        switch(data.sub_type){
+            case "audit": {
+                data.audit_id = event.audit_id
+                data.audit_time = event.audit_time
+                data.pass = event.pass
+                data.audit_message_id = event.message_id
+                Bot.makeLog("info", `群聊${groupLogText}消息${data.audit_message_id || ""}${data.pass ? "通过" : "未通过"}`, data.self_id)
+            }
+            case "add": {
+                Bot.makeLog("info", `新增群聊${groupLogText}`, data.self_id)
+                break
+            }
+            case "del": {
+                Bot.makeLog("info", `删除群聊${groupLogText}`, data.self_id)
+                break
+            }
+            case "increase": {
+                Bot.makeLog("info", `群聊${groupLogText}新增用户${userLogText}`, data.self_id)
+                break
+            }
+            case "decrease": {
+                Bot.makeLog("info", `群聊${groupLogText}删除用户${userLogText}`, data.self_id)
+                break
+            }
+            case "request": {
+                data.apply_source = event.apply_source
+                data.invited_by = event.invited_by
+                data.verify_info = event.verify_info
+                data.join_request_id = event.join_request_id
+                Bot.makeLog("info", `新用户${userLogText}请求加入群聊${groupLogText}`, data.self_id)
+                break
+            }
+            case "receive_open":{
+                Bot.makeLog("info", `群聊${groupLogText}开启主动消息接收`, data.self_id)
+                break
+            }
+            case "receive_close":{
+                Bot.makeLog("info", `群聊${groupLogText}关闭主动消息接收`, data.self_id)
+                break
+            }
+            default:{
+                Bot.makeLog("warn", `未知群聊事件类型：sub_type:${data.sub_type}`, data.self_id)
+                break
+            }
+        }
+    },
+
+    async makeGuildNotice(data, event) {
+        const uid = event.user_id || event.operator_id || ""
+
+        data.sender = {
+            ...(uid ? { 
+                user_id: `qg_${uid}`, 
+                openid: uid, 
+                unionid: event.union_openid, 
+                nickname: event.user_name,
+                avatar: event.avatar,
+                bot: event.bot,
+                ...data.bot.fl.get(`qg_${uid}`) 
+            } : {}),
+            src_guild_id: event.guild_id
+        }
+
+        data.group_id = `qg_${event.guild_id}`
+        data.guild_id = event.guild_id
+        data.guild_name = event.guild_name
+        data.platform = "guild-notice"
+
+        let guildLogText = `[G:${event.guild_name || ""}(${data.group_id})]`
+        let userLogText = uid ? `[U:${data.nickname || ""}(${data.user_id})]` : ""
+
+        switch(data.sub_type){
+            case "increase":{
+                data.guild_data = {
+                    guild_id: event.guild_id,
+                    guild_name: event.guild_name,
+                    guild_icon: event.icon,
+                    member_count: event.member_count,
+                    max_members: event.max_members,
+                    description: event.description,
+                    owner_id: event.owner_id,
+                    joined_at: event.time,
+                    in_guild: true
+                }
+                Bot.makeLog("info", `机器人新增频道${guildLogText}`, data.self_id)
+                break
+            }
+            case "update":{
+                data.guild_data = {
+                    guild_id: event.guild_id,
+                    guild_name: event.guild_name,
+                    guild_icon: event.icon,
+                    member_count: event.member_count,
+                    max_members: event.max_members,
+                    description: event.description,
+                    owner_id: event.owner_id,
+                    joined_at: event.time,
+                    in_guild: true
+                }
+                Bot.makeLog("info", `频道${guildLogText}信息更新`, data.self_id)
+                break
+            }
+            case "decrease":{
+                data.guild_data = {
+                    guild_id: event.guild_id,
+                    guild_name: event.guild_name,
+                    guild_icon: event.icon,
+                    member_count: event.member_count,
+                    max_members: event.max_members,
+                    description: event.description,
+                    owner_id: event.owner_id,
+                    joined_at: event.time,
+                    in_guild: true
+                }
+                Bot.makeLog("info", `机器人移除频道${guildLogText}`, data.self_id)
+                break
+            }
+            case "member.increase": {
+                Bot.makeLog("info", `频道${guildLogText}新增${data.sender?.bot ? "机器人" : "用户"}${userLogText}`, data.self_id)
+                break
+            }
+            case "member.update": {
+                Bot.makeLog("info", `频道${guildLogText}${data.sender?.bot ? "机器人" : "用户"}${userLogText}信息更新`, data.self_id)
+                break
+            }
+            case "member.decrease": {
+                Bot.makeLog("info", `频道${guildLogText}减少${data.sender?.bot ? "机器人" : "用户"}${userLogText}`, data.self_id)
+                break
+            }
+            default:{
+                Bot.makeLog("warn", `未知频道事件类型：sub_type:${data.sub_type}`, data.self_id)
+                break
+            }
+        }
+    },
+
+    async makeChannelNotice(data, event) {
+        const uid = event.user_id || event.operator_id || ""
+
+        data.sender = {
+            ...(uid ? { 
+                user_id: `qg_${uid}`, 
+                openid: uid, 
+                unionid: event.union_openid, 
+                nickname: event.user_name,
+                avatar: event.avatar,
+                bot: event.bot,
+                ...data.bot.fl.get(`qg_${uid}`) 
+            } : {}),
+            src_guild_id: event.guild_id,
+            src_channel_id: event.channel_id
+        }
+
+        data.group_id = `qg_${event.guild_id}-${event.channel_id}`
+        data.platform = "guild-channel-notice"
+        data.channel_name = event.channel_name || ''
+        data.channel_id = event.channel_id
+        data.guild_id = event.guild_id
+        data.guild_name = event.guild_name
+
+        let guildLogText = `[Guild:${event.guild_name || ""}(${event.guild_id})]`
+        let channelLogText = `[Channel:${event.channel_name || ""}(${event.channel_id})]`
+        let userLogText = uid ? `[U:${data.nickname || ""}(${data.user_id})]` : ""
+
+        data.reply = msg => this.sendGuildMsg({
+            ...data,
+            guild_id: event.guild_id,
+            channel_id: event.channel_id,
+        }, msg, event_id ? { event_id: data.event_id } : {})
+
+        switch(data.sub_type){
+            case "audit": {
+                data.audit_id = event.audit_id
+                data.audit_time = event.audit_time
+                data.pass = event.pass
+                data.audit_message_id = event.message_id
+                Bot.makeLog("info", `子频道[G:${event.channel_name || ""}${data.group_id}]消息${data.audit_message_id || ""}${data.pass ? "通过" : "未通过"}`, data.self_id)
+                break
+            }
+            case "increase": {
+                data.channel_type = event.channel_type
+                data.channel_type_text = event.channel_type_text
+                Bot.makeLog("info", `频道${guildLogText}新增${data.channel_type_text[data.channel_type] || "未知类型"}子频道${channelLogText}`, data.self_id)
+                break
+            }
+            case "update": {
+                data.channel_type = event.channel_type
+                data.channel_type_text = event.channel_type_text
+                Bot.makeLog("info", `${data.channel_type_text[data.channel_type] || "未知类型"}子频道[G:${event.channel_name || ""}${data.group_id}]信息变更`, data.self_id)
+                break
+            }
+            case "decrease": {
+                data.channel_type = event.channel_type
+                data.channel_type_text = event.channel_type_text
+                Bot.makeLog("info", `${data.channel_type_text[data.channel_type] || "未知类型"}子频道[G:${event.channel_name || ""}${data.group_id}]信息变更`, data.self_id)
+                break
+            }
+            case "enter": {
+                data.channel_type = event.channel_type
+                data.channel_type_text = event.channel_type_text
+                Bot.makeLog("info", `用户${userLogText}进入${data.channel_type_text[data.channel_type] || "未知类型"}子频道[G:${event.channel_name || ""}${data.group_id}]`, data.self_id)
+                break
+            }
+            case "exit": {
+                data.channel_type = event.channel_type
+                data.channel_type_text = event.channel_type_text
+                Bot.makeLog("info", `用户${userLogText}退出${data.channel_type_text[data.channel_type] || "未知类型"}子频道[G:${event.channel_name || ""}${data.group_id}]`, data.self_id)
+                break
+            }
+            default:{
+                Bot.makeLog("warn", `未知子频道事件类型：sub_type:${data.sub_type}`, data.self_id)
+                break
+            }
+        }
+    },
+
+    async makeFormNotice(data, event, open_forum = false) {
+        const uid = event.author_id || ""
+        data.user_id = `qg_${uid}`
+        data.group_id = `qg_${event.guild_id}-${event.channel_id}`
+
+        switch(data.sub_type){
+            case "audit": {
+                data.thread_id = event.thread_id
+                data.post_id = event.post_id
+                data.reply_id = event.reply_id
+                data.audit_type = event.audit_type
+                data.result = event.result // 0: 通过 1: 未通过
+                data.audit_err_message = event.message
+                Bot.makeLog("info", `${open_forum ? "开放" : ""}论坛[${data.thread_id ? `T:${data.thread_id}` : ''}${data.post_id ? `,P:${data.post_id}` : ''}${data.reply_id ? `,R:${data.reply_id}` : ''}]审核${data.result === 1 ? "未通过" : "通过"}:${data.audit_err_message || ""}`, data.self_id)
+                break
+            }
+            case "thread.create": {
+                data.thread_info = event.thread_info
+                data.title = ""
+                data.content = ""
+                for (const item of JSON.parse(event.thread_info?.title)?.paragraphs || []){
+                    for(const i of item.elems)
+                        data.title +=i.text?.text || ""
+                }
+                for (const item of JSON.parse(event.thread_info?.content)?.paragraphs || []){
+                    for(const i of item.elems)
+                        data.content += i.text?.text || ""
+                }
+                Bot.makeLog("info", `${open_forum ? "开放" : ""}论坛帖子[T:${data.thread_info.thread_id}]创建:[Title:${data.title || "未知标题"},Content:${data.content || "未知内容"}]`, data.self_id)
+                break
+            }
+            case "thread.update": {
+                data.thread_info = event.thread_info
+                data.title = ""
+                data.content = ""
+                for (const item of JSON.parse(event.thread_info?.title)?.paragraphs || []){
+                    for(const i of item.elems)
+                        data.title += i.text?.text || ""
+                }
+                for (const item of JSON.parse(event.thread_info?.content)?.paragraphs || []){
+                    for(const i of item.elems)
+                        data.content += i.text?.text || ""
+                }
+                Bot.makeLog("info", `${open_forum ? "开放" : ""}论坛帖子[T:${data.thread_info.thread_id}]更新:[Title:${data.title || "未知标题"},Content:${data.content || "未知内容"}]`, data.self_id)
+                break
+            }
+            case "thread.delete": {
+                data.thread_info = event.thread_info
+                data.title = ""
+                data.content = ""
+                for (const item of JSON.parse(event.thread_info?.title)?.paragraphs || []){
+                    for(const i of item.elems)
+                        data.title += i.text?.text || ""
+                }
+                for (const item of JSON.parse(event.thread_info?.content)?.paragraphs || []){
+                    for(const i of item.elems)
+                        data.content += i.text?.text || ""
+                }
+                Bot.makeLog("info", `${open_forum ? "开放" : ""}论坛帖子[T:${data.thread_info.thread_id}]删除:[Title:${data.title || "未知标题"},Content:${data.content || "未知内容"}]`, data.self_id)
+                break
+            }
+            case "post.create": {
+                data.post_info = event.post_info
+                data.content = ""
+                for (const item of JSON.parse(event.post_info?.content)?.paragraphs || []){
+                    for(const i of item.elems)
+                        data.content += i.text?.text || ""
+                }
+                Bot.makeLog("info", `${open_forum ? "开放" : ""}论坛评论[T:${data.post_info.thread_id},P:${data.post_info.post_id}]创建:[Content:${data.content || "未知内容"}]`, data.self_id)
+                break
+            }
+            case "post.delete": {
+                data.post_info = event.post_info
+                data.content = ""
+                for (const item of JSON.parse(event.post_info?.content)?.paragraphs || []){
+                    for(const i of item.elems)
+                        data.content += i.text?.text || ""
+                }
+                Bot.makeLog("info", `${open_forum ? "开放" : ""}论坛评论[T:${data.post_info.thread_id},P:${data.post_info.post_id}]删除:[Content:${data.content || "未知内容"}]`, data.self_id)
+                break
+            }
+            case "reply.create": {
+                data.reply_info = event.reply_info
+                data.content = ""
+                for (const item of JSON.parse(event.reply_info?.content)?.paragraphs || []){
+                    for(const i of item.elems)
+                        data.content += i.text?.text || ""
+                }
+                Bot.makeLog("info", `${open_forum ? "开放" : ""}论坛回复[T:${data.reply_info.thread_id},P:${data.reply_info.post_id},R:${data.reply_info.reply_id}]创建:[Content:${data.content || "未知内容"}]`, data.self_id)
+                break
+            }
+            case "reply.delete": {
+                data.reply_info = event.reply_info
+                data.content = ""
+                for (const item of JSON.parse(event.reply_info?.content)?.paragraphs || []){
+                    for(const i of item.elems)
+                        data.content += i.text?.text || ""
+                }
+                Bot.makeLog("info", `${open_forum ? "开放" : ""}论坛回复[T:${data.reply_info.thread_id},P:${data.reply_info.post_id},R:${data.reply_info.reply_id}]删除:[Content:${data.content || "未知内容"}]`, data.self_id)
+                break
+            }
+            default:{
+                Bot.makeLog("warn", `${open_forum ? "开放" : ""}未知论坛事件类型：sub_type:${data.sub_type}`, data.self_id)
+                break
+            }
+        }
+    },
+
     async makeNotice(id, event) {
+        if (event.sub_type === "action") return await this.makeCallback(id, event)
         const uid = event.operator_id || event.user_id || ""
         let user = {}
         if (uid) user = (await Bot[id].fl.get(Bot[id].addPerfix(uid))) || {}
@@ -422,131 +821,33 @@ export const messageMethods = {
             notice_type: event.notice_type,
             sub_type: event.sub_type,
             notice_id: event.notice_id,
-            platform: "QQ-notice",
             time: event.timestamp || Math.floor(Date.now() / 1000),
         }
 
-        let logText = ''
-
-        if (data.notice_type === "friend") {
-            if (data.sub_type === "decrease")
-                data.sender.is_friend = false
-            else
-                data.sender.is_friend = true
-            data.reply = msg => this.sendFriendMsg({
-                ...data, user_id: event.user_id,
-            }, msg, { event_id: data.event_id })
-            this.setFriendMap(data)
-            logText += `好友[U:${data.nickname || ''}(${data.user_id})]`
-        }
-
-        if (data.notice_type === "group") {
-            let group_data = await data.bot.pickGroup(event.group_id).getInfo()
-
-            Object.assign(data,{
-                group_id: data.bot.addPerfix(event.group_id),
-                get group_name(){
-                    return this.group_data.group_name || ''
-                },
-                get group_openid(){
-                    return event.group_id || this.group_data.group_openid
-                },
-                get group_unionid(){
-                    return event.group_unionid || this.group_data.group_unionid
-                },
-                group_data: {
-                    ...group_data,
-                    group_unionid: event.group_unionid || group_data.union_group_openid,
-                    group_openid: event.group_id,
-                    in_group: data.sub_type === "del" ? false : true
-                }
-            })
-            
-            try{
-                await this.setGroupMap(data)
-            }catch(e){
-                logger.warn('群信息记录失败')
-            }
-
-            data.reply = msg => this.sendGroupMsg({
-                ...data, group_id: event.group_id,
-            }, msg, { event_id: data.event_id })
-            logText += `群聊[G:${data.group_name || ''}(${data.group_id})]`
-        }
-        if (data.notice_type === "guild") {
-            data.user_id = "qg_" + uid
-            data.platform = "guild-notice"
-            logText += `频道用户[GUser:(${data.user_id})]`
-        }
-        if (data.notice_type === "channel"){
-            data.platform = "guild-channel-notice"
-            logText += `频道[C:(${event.channel_id})]`
-        }
-
-        switch (data.sub_type) {
-            case "audit":
-                logText += `审核事件`
-                logger.info(logText)
-                return this.makeaudit(event)
-            case "action":
-                return this.makeCallback(id, event)
-            case "increase": {
-                if (data.notice_type === "friend") {
-                    logText = `新增${logText}`
-                }
-                if (data.notice_type === "group") {
-                    logText += `新增成员[U:${data.nickname || ''}(${data.user_id})]`
-                }
-                if (data.notice_type !== "guild") {
-                    if (Bot.autoRecordMessage === true) saveNotice(data)
-                }
+        switch (data.notice_type) {
+            case "friend":
+                await this.makeFriendNotice(data, event)
                 break
-            }
-            case "decrease": {
-                if (data.notice_type === "friend") {
-                    logText = `减少${logText}`
-                }
-                if (data.notice_type === "group") {
-                    logText += `减少成员[U:${data.nickname || ''}(${data.user_id})]`
-                }
-                if (data.notice_type !== "guild") {
-                    this.delGroupMemberMap(data)
-                    if (Bot.autoRecordMessage === true) saveNotice(data)
-                }
+            case "group":
+                await this.makeGroupNotice(data, event)
                 break
-            }
-            case "add":
-                logText = `新增${logText}`
-                if (data.notice_type === "group") {
-                    // 缓存本群信息
-                    data.bot.pickGroup(data.group_id).getBotStatus()
-                }
+            case "guild":
+                await this.makeGuildNotice(data, event)
                 break
-            case "del":
-                logText = `减少${logText}`
-                if (data.notice_type !== "guild") {
-                    if (Bot.autoRecordMessage === true) saveNotice(data)
-                    //this.delGroupMap(data)
-                }
+            case "channel":
+                await this.makeChannelNotice(data, event)
                 break
-            case "update":
-            case "member.increase":
-            case "member.decrease":
-            case "member.update":
+            case "forum":
+                await this.makeFormNotice(data, event)
                 break
-            case "request":
-                data.apply_source = event.apply_source
-                data.invited_by = event.invited_by
-                data.verify_info = event.verify_info
-                data.join_request_id = event.join_request_id
-                logText += `新用户[U:${data.nickname || ''}(${data.user_id})]请求加入${logText}`
+            case "open_forum":
+                await this.makeFormNotice(data, event, true)
                 break
             default:
-                Bot.makeLog("warn", ["未知通知", event], id)
-                return
+                Bot.makeLog("warn", ["未知来源通知", event], id)
+                break
         }
 
-        logger.info(logText)
         // 黑名单拦截（在 Bot.em 下发事件前）
         if (this._checkBlacklist(data)) return
 
