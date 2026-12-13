@@ -132,7 +132,30 @@ export const connectMethods = {
                 return mixId
             },
             
-            getGenerateUrl: callback_data => data.bot.sdk.getGenerateUrl(callback_data)
+            getGenerateUrl: callback_data => Bot[id].sdk.getGenerateUrl(callback_data),
+
+            forum: {
+                getThreadList: channel_id => {
+                    if (!channel_id) throw new Error("channel_id为空")
+                    return Bot[id].sdk.getThreadList(channel_id)
+                },
+                getThreadInfo: (channel_id, thread_id) => {
+                    if (!channel_id) throw new Error("channel_id为空")
+                    if (!thread_id) throw new Error("thread_id为空")
+                    return Bot[id].sdk.getChannelThreadInfo(channel_id, thread_id)
+                },
+                publishThread: (channel_id, thread_id, content, format = 3) => {
+                    if (!channel_id) throw new Error("channel_id为空")
+                    if (!thread_id) throw new Error("thread_id为空")
+                    if (!content) throw new Error("content为空")
+                    return Bot[id].sdk.publishThread(channel_id, thread_id, content, format)
+                },
+                deleteThread: (channel_id, thread_id) => {
+                    if (!channel_id) throw new Error("channel_id为空")
+                    if (!thread_id) throw new Error("thread_id为空")
+                    return Bot[id].sdk.deleteThread(channel_id, thread_id)
+                }
+            }
         }
 
         Bot[id].sdk.logger = {}

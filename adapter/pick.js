@@ -415,6 +415,7 @@ export const pickMethods = {
             ...i,
             sendMsg: msg => this.sendDirectMsg(i, msg),
             recallMsg: (message_id, hide) => this.recallDirectMsg(i, message_id, hide),
+            getInfo: () => i.bot.sdk.getGuildMemberInfo(i.guild_id, i.user_id)
         }
     },
 
@@ -434,6 +435,9 @@ export const pickMethods = {
             getInfo: () => {
                 return i.bot.sdk.getGuildInfo(i.guild_id)
             },
+            getGuildList: () => {
+                return i.bot.sdk.getGuildList()
+            },
             getChannelList: () => {
                 return i.bot.sdk.getChannelList(i.guild_id)
             },
@@ -443,6 +447,238 @@ export const pickMethods = {
             recallMsg: (message_id, hide) => this.recallGuildMsg(i, message_id, hide),
             pickMember: user_id => this.pickGuildMember(id, group_id, user_id),
             getMemberMap: () => i.bot.gml.get(group_id),
+
+            getOnlineMemberCount: () => i.bot.sdk.getChannelOnlineMemberCount(i.channel_id),
+            getRoleMemberList: role_id => i.bot.sdk.getGuildRoleMemberList(i.guild_id, role_id),
+            getMemberInfo: user_id => i.bot.sdk.getGuildMemberInfo(i.guild_id, user_id.replace(/^qg_/, "")),
+            kickMember: (user_id, blacklist = false, clean = 0) => {
+                if (![-1, 0, 3, 7, 15, 30].includes(clean)) throw new Error("clean参数错误,可选参数：-1、0、3、7、15、30，其中-1为撤回全部消息，0为不撤回消息，其他均会天数范围")
+                Bot.makeLog(
+                    "info",
+                    `踢出群成员：${clean ? `清理${clean === -1 ? "全部消息" : `${clean}天消息`}` : "不清理消息"}${blacklist ? "并加入黑名单" : ""}`,
+                    `${i.self_id} => ${i.guild_id}, ${user_id}`,
+                    true,
+                )
+                return i.bot.sdk.kickGuildMember(i.guild_id, user_id.replace(/^qg_/, ""), blacklist, clean)
+            },
+
+            getGuildRoles: () => i.bot.sdk.getGuildRoles(i.guild_id),
+            createGuildRole: (name, color, hoist = 0) => {
+                if (!name) throw new Error("role参数错误,缺少name字段,参考：https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/role-group/post_guild_role.html#%E5%8F%82%E6%95%B0")
+                return i.bot.sdk.createGuildRole(i.guild_id, { name, color, hoist })
+            },
+            updateGuildRole: (role_id, name, color, hoist = 0) => {
+                if (!role_id) throw new Error("role_id参数缺失")
+                return i.bot.sdk.updateGuildRole(i.guild_id, role_id, { name, color, hoist })
+            },
+            deleteGuildRole: role_id => {
+                if (!role_id) throw new Error("role_id参数缺失")
+                return i.bot.sdk.deleteGuildRole(i.guild_id, role_id)
+            },
+            updateGuildMemberRole: (user_id, role_id, channel = {}) => {
+                if (!role_id) throw new Error("role_id参数缺失")
+                if (!channel.id) throw new Error("channel参数错误,缺少id字段,参考：https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/role-group/put_guild_member_role.html#%E5%8F%82%E6%95%B0")
+                return i.bot.sdk.updateGuildMemberRole(i.guild_id, user_id.replace(/^qg_/, ""), role_id, channel)
+            },
+            deleteGuildMemberRole: (user_id, role_id, channel = {}) => {
+                if (!role_id) throw new Error("role_id参数缺失")
+                if (!channel.id) throw new Error("channel参数错误,缺少id字段,参考：https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/role-group/delete_guild_member_role.html#%E5%8F%82%E6%95%B0")
+                return i.bot.sdk.deleteGuildMemberRole(i.guild_id, user_id.replace(/^qg_/, ""), role_id, channel)
+            },
+            getChannelMemberPermission: user_id => i.bot.sdk.getChannelMemberPermission(i.channel_id, user_id.replace(/^qg_/, "")),
+            updateChannelMemberPermission: (user_id, permission = {}) => {
+                if (!role_id) throw new Error("role_id参数缺失")
+                if (!permission.add && !permission.remove) throw new Error("permission参数错误,缺少add或remove字段,参考：https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/role-group/channel_permissions/put_channel_roles_permissions.html#%E5%8F%82%E6%95%B0")
+                return i.bot.sdk.updateChannelMemberPermission(i.channel_id, user_id.replace(/^qg_/, ""), permission)
+            },
+            getChannelPermissionOfRole: role_id => {
+                if (!role_id) throw new Error("role_id参数缺失")
+                return i.bot.sdk.getChannelPermissionOfRole(i.channel_id, role_id)
+            },
+            updateChannelPermissionOfRole: (role_id, permission = {}) => {
+                if (!role_id) throw new Error("role_id参数缺失")
+                if (!permission.add && !permission.remove) throw new Error("permission参数错误,缺少add或remove字段,参考：https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/role-group/channel_permissions/put_channel_roles_permissions.html#%E5%8F%82%E6%95%B0")
+                return i.bot.sdk.updateChannelPermissionOfRole(i.channel_id, role_id, permission)
+            },
+
+            getApiPermissions: () => i.bot.sdk.getGuildAccessApis(i.guild_id),
+            applyApiPermission: (apiInfo = {}, desc = "接口权限申请") => {
+                if (!apiInfo.path) throw new Error("apiInfo参数错误,缺少path字段,参考：https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/api_permissions/model.html#%E6%8E%A5%E5%8F%A3%E6%9D%83%E9%99%90%E9%9C%80%E6%B1%82%E6%A0%87%E8%AF%86%E5%AF%B9%E8%B1%A1-apipermissiondemandidentify")
+                if (!apiInfo.method) throw new Error("apiInfo参数错误,缺少method字段,参考：https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/api_permissions/model.html#%E6%8E%A5%E5%8F%A3%E6%9D%83%E9%99%90%E9%9C%80%E6%B1%82%E6%A0%87%E8%AF%86%E5%AF%B9%E8%B1%A1-apipermissiondemandidentify")
+                return i.bot.sdk.applyGuildAccess(i.guild_id, i.channel_id, apiInfo, desc)
+            },
+            getMessageSetting: () => i.bot.sdk.getGuildMessageSetting(i.guild_id),
+
+            muteAll: (seconds = 120) => {
+                Bot.makeLog(
+                    "info",
+                    `全体禁言：${seconds}秒`,
+                    `${i.self_id} => ${i.guild_id}`,
+                    true,
+                )
+                return i.bot.sdk.muteGuildAll(i.guild_id, seconds, '')
+            },
+            unMuteAll: () => i.bot.sdk.unMuteGuildAll(i.guild_id),
+            muteMembers: (member_ids = [], seconds = 120) => {
+                Bot.makeLog(
+                    "info",
+                    `禁言群成员：${seconds}秒`,
+                    `${i.self_id} => ${i.guild_id}, ${member_ids.join("、")}`,
+                    true,
+                )
+                return i.bot.sdk.muteGuildMembers(i.guild_id, member_ids.map(item => item = item.replace(/^qg_/, "")), seconds, '')
+            },
+            unMuteMembers: (member_ids = []) => {
+                Bot.makeLog(
+                    "info",
+                    `解除群成员禁言：`,
+                    `${i.self_id} => ${i.guild_id}, ${member_ids.join("、")}`,
+                    true,
+                )
+                return i.bot.sdk.unMuteGuildMembers(i.guild_id, member_ids.map(item => item = item.replace(/^qg_/, "")))
+            },
+            muteMember: (user_id, seconds = 120) => {
+                Bot.makeLog(
+                    "info",
+                    `禁言群成员：${seconds}秒`,
+                    `${i.self_id} => ${i.guild_id}, ${user_id}`,
+                    true,
+                )
+                return i.bot.sdk.muteGuildMember(i.guild_id, user_id.replace(/^qg_/, ""), seconds, '')
+            },
+            unMuteMember: user_id => {
+                Bot.makeLog(
+                    "info", 
+                    `解除群成员禁言：`, 
+                    `${i.self_id} => ${i.guild_id}, ${user_id}`, 
+                    true
+                )
+                return i.bot.sdk.unMuteGuildMember(i.guild_id, user_id.replace(/^qg_/, ""))
+            },
+
+            createAnnounce: (message_id = undefined, recommend_channels = []) => {
+                if (!message_id) return i.bot.sdk.setChannelAnnounce(i.guild_id, i.channel_id, undefined, recommend_channels)
+                return i.bot.sdk.setChannelAnnounce(i.guild_id, i.channel_id, message_id, recommend_channels)
+            },
+            deleteAnnounce: message_id => {
+                if (message_id) throw new Error("message_id不为空")
+                return i.bot.sdk.deleteChannelAnnounce(i.guild_id, message_id)
+            },
+
+            reaction: (message_id, type, id) => {
+                if (!message_id) throw new Error("message_id为空")
+                if (!type) throw new Error("Emojitype为空,可参考：https://bot.q.qq.com/wiki/develop/api-v2/openapi/emoji/model.html#EmojiType")
+                if (!id) throw new Error("Emojiid为空，可参考：https://bot.q.qq.com/wiki/develop/api-v2/openapi/emoji/model.html#Emoji%20%E5%88%97%E8%A1%A8")
+                return i.bot.sdk.reactionGuildMessage(i.channel_id, message_id, type, id)
+            },
+            deleteReaction: (message_id, type, id) => {
+                if (!message_id) throw new Error("message_id为空")
+                if (!type) throw new Error("Emojitype为空,可参考：https://bot.q.qq.com/wiki/develop/api-v2/openapi/emoji/model.html#EmojiType")
+                if (!id) throw new Error("Emojiid为空，可参考：https://bot.q.qq.com/wiki/develop/api-v2/openapi/emoji/model.html#Emoji%20%E5%88%97%E8%A1%A8")
+                return i.bot.sdk.deleteGuildMessageReaction(i.channel_id, message_id, type, id)
+            },
+            getReactionMember: (message_id, type, id) => {
+                if (!message_id) throw new Error("message_id为空")
+                if (!type) throw new Error("Emojitype为空,可参考：https://bot.q.qq.com/wiki/develop/api-v2/openapi/emoji/model.html#EmojiType")
+                if (!id) throw new Error("Emojiid为空，可参考：https://bot.q.qq.com/wiki/develop/api-v2/openapi/emoji/model.html#Emoji%20%E5%88%97%E8%A1%A8")
+                return i.bot.sdk.getGuildMessageReactionMembers(i.channel_id, message_id, type, id)
+            },
+
+            createChannel: (channel = {}) => {
+                Bot.makeLog("info", 
+                    '参数可参考https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/guilds_guild_id_channels.post.html#%E8%AF%B7%E6%B1%82%E4%BD%93', 
+                    i.self_id
+                )
+                Bot.makeLog(
+                    "info", 
+                    `创建频道：${channel.name || '未命名'}`, 
+                    `${i.self_id} => ${i.guild_id}`, 
+                    true
+                )
+                return i.bot.sdk.createChannel(i.guild_id, channel)
+            },
+            getChannelInfo: () => i.bot.sdk.getChannelInfo(i.guild_id, i.channel_id),
+            updateChannel: (channel = {}) => {
+                Bot.makeLog(
+                    "info", 
+                    '参数可参考https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/guilds_guild_id_channels.post.html#%E8%AF%B7%E6%B1%82%E4%BD%93', 
+                    i.self_id
+                )
+                Bot.makeLog(
+                    "info", 
+                    `更新频道：${channel.name || '未命名'}`, 
+                    `${i.self_id} => ${i.guild_id}`, 
+                    true
+                )
+                return i.bot.sdk.updateChannel(i.guild_id, channel)
+            },
+            deleteChannel: () => i.bot.sdk.deleteChannel(i.guild_id, i.channel_id),
+
+            addPins: message_id => {
+                if (!message_id) throw new Error("message_id为空")
+                return i.bot.sdk.pinChannelMessage(i.channel_id, message_id)
+            },
+            deletePins: message_id => {
+                if (!message_id) throw new Error("message_id为空")
+                return i.bot.sdk.unPinChannelMessage(i.channel_id, message_id)
+            },
+            getPinsList: () => i.bot.sdk.getChannelPins(i.channel_id),
+
+            getSchedulesList: (since = Date.now() - 86400000 * 7) => i.bot.sdk.getChannelSchedules(i.channel_id, since), // 获取频道日程列表
+            getScheduleInfo: (schedule_id) => {
+                if (!schedule_id) throw new Error("schedule_id为空")
+                return i.bot.sdk.getChannelScheduleInfo(i.channel_id, schedule_id)
+            }, 
+            createSchedule: (schedule = {}) => {
+                if (!schedule.name) throw new Error("name为空")
+                if (!schedule.description) throw new Error("description为空")
+                if (!schedule.start_timestamp) throw new Error("start_timestamp为空")
+                if (!schedule.end_timestamp) throw new Error("end_timestamp为空")
+                if (!schedule.jump_channel_id) schedule.jump_channel_id = i.channel_id
+                if (!schedule.remind_type) schedule.remind_type = 1
+                return i.bot.sdk.createChannelSchedule(i.channel_id, schedule)
+            },
+            updateSchedule: (schedule_id, schedule) => {
+                if (!schedule.name) throw new Error("name为空")
+                if (!schedule.description) throw new Error("description为空")
+                if (!schedule.start_timestamp) throw new Error("start_timestamp为空")
+                if (!schedule.end_timestamp) throw new Error("end_timestamp为空")
+                if (!schedule.jump_channel_id) schedule.jump_channel_id = i.channel_id
+                if (!schedule.remind_type) schedule.remind_type = 1
+                return i.bot.sdk.updateChannelSchedule(i.channel_id, schedule_id, schedule)
+            },
+            deleteSchedule: (schedule_id) => {
+                if (!schedule_id) throw new Error("schedule_id为空")
+                return i.bot.sdk.deleteChannelSchedule(i.channel_id, schedule_id)
+            },
+
+            controlAudio: (audio_url, text, status = 0) => {
+                if (!url) throw new Error("url为空")
+                if (!text) throw new Error("text为空")
+                return i.bot.sdk.controlChannelAudio(i.channel_id, { audio_url, text, status })
+            },
+            setOnlineMic: () => i.bot.sdk.setOnlineMic(i.channel_id),
+            setOfflineMic: () => i.bot.sdk.setOfflineMic(i.channel_id),
+
+            forum: {
+                getThreadList: () => {
+                    return Bot[id].sdk.getThreadList(i.channel_id)
+                },
+                getThreadInfo: thread_id => {
+                    if (!channel_id) throw new Error("channel_id为空")
+                    if (!thread_id) throw new Error("thread_id为空")
+                    return i.bot.sdk.getChannelThreadInfo(i.channel_id, thread_id)
+                },
+                publishThread: (thread_id, content, format = 3) => {
+                    if (!thread_id) throw new Error("thread_id为空")
+                    if (!content) throw new Error("content为空")
+                    return i.bot.sdk.publishThread(i.channel_id, thread_id, content, format)
+                },
+                deleteThread: thread_id => {
+                    if (!thread_id) throw new Error("thread_id为空")
+                    return i.bot.sdk.deleteThread(i.channel_id, thread_id)
+                }
+            }
         }
     },
 

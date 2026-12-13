@@ -393,6 +393,13 @@ export const messageMethods = {
     },
 
     async makeFriendNotice(data, event) {
+        if (!data.sender.nickname && data.sub_type !== "decrease"){
+            let user = await data.bot.pickFriend(data.user_id).getInfo(true)
+            data.sender = {
+                ...user,
+                ...data.sender
+            }
+        }
         data.platform = "QQ-private-notice"
         if (data.sub_type === "decrease")
             data.sender.is_friend = false
