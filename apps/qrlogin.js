@@ -108,7 +108,7 @@ export class QQBotQrLogin extends plugin {
 
     async _saveAndConnectBot(uin, appId, secret) {
         const uinStr = String(uin)
-        const botObj = { QQ: uin, appid: appId, secret, webhook: false, private: false, group: true }
+        const botObj = { QQ: uin, appid: appId, secret, webhook: false, private: false, group: true, forum: false }
 
         // 更新或新增 config.token
         const idx = config.token.findIndex(t => String(t.QQ) === uinStr)

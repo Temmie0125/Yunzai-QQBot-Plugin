@@ -158,12 +158,21 @@ export const sendMethods = {
         return rets
     },
 
-    sendFriendMsg(data, msg, event) {
+    sendFriendMsg(data, msg, event = {}) {
         event = this.fixPassiveSource(data, event, "user", data.user_id)
+        if (data.smallbtn) event.smallbtn = true
+        if (data.is_wakeup) event.is_wakeup = true
+        // SDK 1.0.55 起流式参数合并进 source（不再走 options 参数），与会话凭证一起透传
+        if (config.stream || data.stream){
+            event = {
+                ...event,
+                stream: true,
+                chunkSize: data.chunkSize || config.chunkSize,
+                delay: data.delay || config.delay
+            }
+        }
         return this.sendMsg(data, async segs => {
-            if (data.smallbtn) event ? event.smallbtn = true : event = { smallbtn: true }
-            if (data.is_wakeup) event ? event.is_wakeup = true : event = { is_wakeup: true }
-            const send = () => data.bot.sdk.sendPrivateMessage(data.user_id, segs, event, { stream: config.stream || data.stream ? true : false, chunkSize: data.chunkSize || config.chunkSize, delay: data.delay || config.delay })
+            const send = () => data.bot.sdk.sendPrivateMessage(data.user_id, segs, event)
             let ret
             try {
                 ret = await send()

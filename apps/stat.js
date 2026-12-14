@@ -4,7 +4,7 @@
 //   #QQBot月统计   本月汇总（可指定月份：#QQBot月统计 2026-08）
 import { config, avatarCacheKey } from "../adapter/context.js"
 import { getSummary, dateStr, isStatBot } from "../lib/stat.js"
-import { getSendErrors, getSendErrorTypes } from "../lib/errorStore.js"
+import { getSendErrors, getSendErrorTypes, clearSendErrors } from "../lib/errorStore.js"
 import puppeteer from "../../../lib/puppeteer/puppeteer.js"
 
 const _path = process.cwd().replace(/\\/g, "/")
@@ -290,7 +290,7 @@ export class QQBotErrStat extends plugin {
     constructor() {
         super({
             name: "QQBot报错统计",
-            dsc: "查看发送报错记录（#最近报错[数量] / #报错排行[数量]）",
+            dsc: "查看/清空发送报错记录（#最近报错[数量] / #报错排行[数量] / #清空报错）",
             event: "message",
             rule: [
                 {
@@ -301,6 +301,11 @@ export class QQBotErrStat extends plugin {
                 {
                     reg: "^#报错排行\\s*(\\d{1,3})?$",
                     fnc: "errRank",
+                    permission: "master",
+                },
+                {
+                    reg: "^#(清空|清除)报错(记录|数据)?$",
+                    fnc: "clearErrs",
                     permission: "master",
                 },
             ],
@@ -373,5 +378,23 @@ export class QQBotErrStat extends plugin {
             .map(r => `| ${r.type} | ${r.count}次 |`)
             .join("\n")}`
         return this.reply(md)
+    }
+
+    /** 一键清空全部报错数据（Redis 记录/类型统计/附件索引与映射 + 落盘附件） */
+    async clearErrs() {
+        if (this.e.adapter_id !== "QQBot") return
+        if (!acquireLock("clearErrs")) return
+        try {
+            const { records, keys, files } = await clearSendErrors()
+            return this.reply(
+                `已清空全部报错数据：\n` +
+                `报错记录：${records} 条\n` +
+                `Redis 键：${keys} 个\n` +
+                `落盘附件：${files} 个`
+            )
+        } catch (err) {
+            logger.error(`[QQBot] 清空报错数据失败: ${err?.stack || err}`)
+            return this.reply("清空报错数据失败，请查看日志")
+        }
     }
 }

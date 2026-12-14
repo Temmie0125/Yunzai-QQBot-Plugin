@@ -46,6 +46,7 @@ export const { config, configSave } = await makeConfig("QQBot", {
         sandbox: false,
         maxRetry: Infinity,
         timeout: 30000,
+        log: false
     },
     token: [],
     bot_openid: {}
@@ -58,13 +59,14 @@ export const { config, configSave } = await makeConfig("QQBot", {
         "forwardMethod中split为逐条拆发，merge为合并为一条消息，条目间用分割线隔开，image为渲染为一张图片发送，自行选择发送方式，url=发送伪造合并信息页面链接，card=发送伪造合并信息卡片",
         "perfix可选botqq,appid,none，perfix与实际user_id和group_id的前缀有关，如果选如果如果为botqq，则前缀为机器人的qq，如果为appid则前缀为机器人的appid，如果为none则不加前缀且屏蔽sep连接符",
         "sep为perfix和openid连接符，默认为:，请勿将sep设置为字母或者数字,否则会导致id出各种问题",
-        "如果从TRSS版本迁移，需要使用旧的数据，可将perfix设置为botqq,然后sep根据系统设置，windows设置为，其他系统设置为:"
+        "如果从TRSS版本迁移，需要使用旧的数据，可将perfix设置为botqq,然后sep根据系统设置，windows设置为，其他系统设置为:",
+        "bot中log字段为sdk日志打印控制开关，如果开启，则会打印sdk日志，如果关闭，则不会打印sdk日志，默认关闭防止和适配器一起多次打印同类型日志"
     ],
 })
 
 // ===== 旧配置自动迁移 =====
 // 1) token：旧格式为 "QQ:appid:token:secret:isPrivate:isGroup" 字符串数组，
-//    新版改为对象数组 { QQ, appid, secret, private, group, webhook? }
+//    新版改为对象数组 { QQ, appid, secret, private, group, webhook?, forum? }
 // 2) markdown.template 子键迁移到顶层 template，与 markdown 同级
 {
     let dirty = false
@@ -79,6 +81,7 @@ export const { config, configSave } = await makeConfig("QQBot", {
                 appid,
                 secret,
                 webhook,
+                forum: false
             }
             // 仅非 webhook 模式保留群事件与频道私域权限字段
             if (!webhook) {

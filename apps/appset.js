@@ -107,6 +107,7 @@ export class QQBotAppSet extends plugin {
             appid,
             secret,
             webhook,
+            forum: false
         }
         // Webhook 模式无需公私域与群事件字段，避免误导
         if (!webhook) {

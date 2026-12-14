@@ -45,6 +45,10 @@
         button.act { background: var(--accent); color: #fff; border-color: var(--accent); }
         button.act:hover { background: var(--accent-hover); }
         button.act:disabled { opacity: .5; cursor: not-allowed; }
+        button.act.plain { background: #fff; color: var(--text); border-color: var(--border); }
+        button.act.plain:hover { background: #f2f3f5; }
+        button.act.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+        button.act.danger:hover:not(:disabled) { background: #d93a2f; border-color: #d93a2f; }
 
         /* 自定义下拉（替代原生 select，弹窗样式可完全自定义） */
         .sel { position: relative; }
@@ -180,6 +184,21 @@
         }
         .toast.show { opacity: 1; }
 
+        /* 清空确认弹窗 */
+        .modal-mask {
+            position: fixed; inset: 0; background: rgba(0, 0, 0, .5);
+            display: none; align-items: center; justify-content: center; z-index: 150; padding: 20px;
+        }
+        .modal-mask.show { display: flex; }
+        .modal {
+            width: min(430px, 100%); background: #fff; border-radius: var(--radius);
+            padding: 20px 22px; box-shadow: 0 12px 40px rgba(0, 0, 0, .25);
+        }
+        .modal h3 { margin: 0 0 10px; font-size: 16px; font-weight: 600; color: var(--danger); }
+        .modal p { margin: 0 0 8px; font-size: 13px; color: var(--text-secondary); }
+        .modal ul { margin: 0 0 18px; padding-left: 20px; font-size: 13px; line-height: 1.9; }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+
         /* 大图预览 */
         .mask {
             position: fixed; inset: 0; background: rgba(0, 0, 0, .55);
@@ -214,10 +233,28 @@
                     </div>
                 </div>
                 <button class="act" id="refreshBtn">刷新</button>
+                <button class="act danger" id="clearBtn" type="button">清空</button>
             </div>
         </div>
         <div class="content" id="content">
             <div class="loading">加载中…</div>
+        </div>
+    </div>
+
+    <!-- 清空确认弹窗 -->
+    <div class="modal-mask" id="clearMask">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="clearTitle">
+            <h3 id="clearTitle">是否清空所有报错数据？</h3>
+            <p>此操作不可恢复，将删除全部：</p>
+            <ul>
+                <li>报错记录与报错类型统计（Redis）</li>
+                <li>附件索引、文件路径映射（Redis）</li>
+                <li>data/errFile 下所有落盘的报错附件文件</li>
+            </ul>
+            <div class="modal-actions">
+                <button class="act plain" id="cancelClearBtn" type="button">取消</button>
+                <button class="act danger" id="confirmClearBtn" type="button">确认清空</button>
+            </div>
         </div>
     </div>
 
@@ -231,6 +268,7 @@
         const ERR_API = WEB_BASE + "/api/qqbot-err"
         const TYPES_API = WEB_BASE + "/api/qqbot-err/types"
         const FILE_API = WEB_BASE + "/api/qqbot-err/file/"
+        const CLEAR_API = WEB_BASE + "/api/qqbot-err/clear"
         const PAGE_SIZE = 10
 
         const $ = id => document.getElementById(id)
@@ -525,6 +563,41 @@
         })
 
         $("refreshBtn").onclick = load
+
+        // ===== 一键清空（二次确认弹窗） =====
+        const clearMask = $("clearMask")
+        const confirmClearBtn = $("confirmClearBtn")
+
+        function closeClear() {
+            clearMask.classList.remove("show")
+            confirmClearBtn.disabled = false
+            confirmClearBtn.textContent = "确认清空"
+        }
+
+        $("clearBtn").onclick = () => clearMask.classList.add("show")
+        $("cancelClearBtn").onclick = closeClear
+        clearMask.onclick = e => { if (e.target === clearMask) closeClear() }
+        document.addEventListener("keydown", e => {
+            if (e.key === "Escape" && clearMask.classList.contains("show")) closeClear()
+        })
+
+        confirmClearBtn.onclick = async () => {
+            confirmClearBtn.disabled = true
+            confirmClearBtn.textContent = "清空中…"
+            try {
+                const res = await fetch(CLEAR_API, { method: "POST" })
+                const data = await res.json()
+                if (!data.ok) throw new Error(data.error || "清空失败")
+                closeClear()
+                toast(`已清空 ${data.records ?? 0} 条报错记录、${data.keys ?? 0} 个 Redis 键、${data.files ?? 0} 个附件文件`)
+                recent.page = 1
+                load()
+            } catch (e) {
+                closeClear()
+                toast("清空失败：" + e.message)
+            }
+        }
+
         load()
     </script>
 </body>

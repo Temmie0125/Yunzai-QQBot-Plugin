@@ -6,6 +6,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { config, sharp } from "./context.js"
 import { compressImage } from "../lib/media.js"
+import { emoji_map, HTTP_EMOJI_IMG_ROOT, isUrlAvailable } from "../lib/emojiMap.js"
 
 export const buildMethods = {
     isMp3(buf) {
@@ -319,6 +320,18 @@ export const buildMethods = {
             }
 
             switch (i.type) {
+                case "face":
+                    // face id=0 是收包侧的表情包(faceType=6)标记，官方发送端无对应表情，
+                    // 原样发出会在客户端渲染为字面量 <emoji:0>，直接丢弃
+                    if (i.id == null || i.id === "" || String(i.id) === "0") break
+                    if (data.platform.startsWith("QQ")){
+                        let img_url = HTTP_EMOJI_IMG_ROOT + `${i.id}/png/${i.id}.png`
+                        let jump_url = HTTP_EMOJI_IMG_ROOT + `${i.id}/apng/${i.id}.webp`
+                        if (await isUrlAvailable(img_url) && await isUrlAvailable(jump_url)){
+                            content += `![img scheme="${jump_url}" #20px #20px](${img_url})`
+                        }
+                    } else messages.push([i])
+                    break
                 case "voice":
                 case "record":
                     i.type = "audio"
@@ -327,12 +340,6 @@ export const buildMethods = {
                 case "ark":
                 case "embed":
                 case "file":
-                    messages.push([i])
-                    break
-                case "face":
-                    // face id=0 是收包侧的表情包(faceType=6)标记，官方发送端无对应表情，
-                    // 原样发出会在客户端渲染为字面量 <emoji:0>，直接丢弃
-                    if (i.id == null || i.id === "" || String(i.id) === "0") break
                     messages.push([i])
                     break
                 case "at":
@@ -591,6 +598,18 @@ export const buildMethods = {
             }
 
             switch (i.type) {
+                case "face":
+                    // face id=0 是收包侧的表情包(faceType=6)标记，官方发送端无对应表情，
+                    // 原样发出会在客户端渲染为字面量 <emoji:0>，直接丢弃
+                    if (i.id == null || i.id === "" || String(i.id) === "0") break
+                    if (data.platform.startsWith("QQ")){
+                        let img_url = HTTP_EMOJI_IMG_ROOT + `${i.id}/png/${i.id}.png`
+                        let jump_url = HTTP_EMOJI_IMG_ROOT + `${i.id}/apng/${i.id}.webp`
+                        if (await isUrlAvailable(img_url) && await isUrlAvailable(jump_url)){
+                            content += `![img scheme="${jump_url}" #20px #20px](${img_url})`
+                        }
+                    } else messages.push([i])
+                    break
                 case "voice":
                 case "record":
                     i.type = "audio"
@@ -599,12 +618,6 @@ export const buildMethods = {
                 case "ark":
                 case "embed":
                 case "file":
-                    messages.push([i])
-                    break
-                case "face":
-                    // face id=0 是收包侧的表情包(faceType=6)标记，官方发送端无对应表情，
-                    // 原样发出会在客户端渲染为字面量 <emoji:0>，直接丢弃
-                    if (i.id == null || i.id === "" || String(i.id) === "0") break
                     messages.push([i])
                     break
                 case "at":
@@ -776,8 +789,10 @@ export const buildMethods = {
 
             switch (i.type) {
                 case "at":
-                    if (i.qq === "all")
-                        messages.push({ type: "text", text: "<qqbot-at-everyone />" })
+                    if (i.qq === "all"){
+                        i = { type: "text", text: "<qqbot-at-everyone />" }
+                        break
+                    }
                     continue
                 case "text":
                     if (!i.text || !i.text.trim()) continue
@@ -786,7 +801,12 @@ export const buildMethods = {
                     // face id=0 是收包侧的表情包(faceType=6)标记，官方发送端无对应表情，
                     // 原样发出会在客户端渲染为字面量 <emoji:0>，直接丢弃
                     if (i.id == null || i.id === "" || String(i.id) === "0") continue
-                    break
+                    if (data.platform.startsWith("QQ")) {
+                        if (emoji_map[i.id]){
+                            i = { type: "text", text: emoji_map[i.id] }
+                            break
+                        } else continue
+                    }
                 case "ark":
                 case "embed":
                     break
